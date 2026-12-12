@@ -1350,6 +1350,11 @@ def _register_admin_routes(app: FastAPI) -> None:
         state.db.write_audit_log(u["id"], "save_problem", "problem:%s" % new_id, pid, new_id)
         return RedirectResponse("/admin/problems", status_code=303)
 
+    @app.post("/api/admin/markdown/preview")
+    async def admin_md_preview(payload: dict, u: dict = Depends(require_admin)):
+        text = (payload or {}).get("text") or ""
+        return {"html": minimd.render(text)}
+
     @app.get("/admin/settings", response_class=HTMLResponse)
     async def admin_settings(request: Request, u: dict = Depends(require_admin)):
         contest = state.contest_repo.current()

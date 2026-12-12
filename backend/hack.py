@@ -37,10 +37,11 @@ def _safe_tool(problem, kind) -> str:
         return ""
 
 
-def _valid_hack_input(problem: dict, content: bytes) -> bool:
+def _valid_hack_input(problem: dict, content: bytes, required: bool = True) -> bool:
     vb = _safe_tool(problem, "validator")
     if not vb:
-        return True
+        # 强制校验但题目没有 validator：视为非法输入
+        return not required
     try:
         p = subprocess.run([vb], input=content, capture_output=True, timeout=30)
     except subprocess.TimeoutExpired:
@@ -95,8 +96,8 @@ async def judge_hack(hack_id: int) -> None:
     hack_in = pathlib.Path(hack["input_path"])
     content = hack_in.read_bytes()
 
-    # 1. validator
-    if not _valid_hack_input(problem, content):
+    # 1. validator（validator_required 默认开启）
+    if not _valid_hack_input(problem, content, bool(hcfg.get("validator_required", True))):
         _finish_hack(hack_id, "INVALID_INPUT", points=0)
         return
 

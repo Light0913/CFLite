@@ -302,6 +302,49 @@
   }
   window.CFLiteWaitForServer = waitForServer;
 
+  // Markdown 编辑预览：给 textarea[data-md-preview] 加「预览 Markdown」按钮
+  function initMdPreview() {
+    document.querySelectorAll("textarea[data-md-preview]").forEach(function (ta) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-sm btn-secondary";
+      btn.textContent = "预览 Markdown";
+      var box = document.createElement("div");
+      box.className = "md md-preview";
+      box.style.display = "none";
+      ta.parentNode.insertBefore(btn, ta.nextSibling);
+      ta.parentNode.insertBefore(box, btn.nextSibling);
+      btn.addEventListener("click", function () {
+        if (box.style.display !== "none") {
+          box.style.display = "none";
+          btn.textContent = "预览 Markdown";
+          return;
+        }
+        fetch("/api/admin/markdown/preview", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({text: ta.value})
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          box.innerHTML = (d && d.html) || "";
+          box.style.display = "";
+          btn.textContent = "收起预览";
+          if (window.renderMathInElement) {
+            try {
+              renderMathInElement(box, {
+                delimiters: [
+                  {left: "$$", right: "$$", display: true},
+                  {left: "$", right: "$", display: false}
+                ],
+                throwOnError: false,
+                ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code", "option"]
+              });
+            } catch (e) {}
+          }
+        }).catch(function () { alert("预览失败"); });
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initBell();
     initSubmissionStream();
@@ -309,5 +352,6 @@
     initRegistrationPolling();
     initCodeCopy();
     initReload();
+    initMdPreview();
   });
 })();

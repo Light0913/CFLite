@@ -71,14 +71,14 @@
           <input name="unsuccessful_hack_penalty" type="number" value="{{ hk.get('unsuccessful_hack_penalty') if hk.get('unsuccessful_hack_penalty') is not none else 50 }}"></div>
         <div class="form-group"><label>非法输入处罚</label>
           <input name="invalid_input_penalty" type="number" value="{{ hk.get('invalid_input_penalty') or 0 }}"></div>
-        <p><label><input type="checkbox" name="validator_required" {{ 'checked' if hk.get('validator_required') }}> 提交 Hack 必须通过 validator</label></p>
+        <p><label><input type="checkbox" name="validator_required" {{ 'checked' if hk.get('validator_required', True) }}> 提交 Hack 必须通过 validator</label></p>
         <p><label><input type="checkbox" name="merge_successful" {{ 'checked' if hk.get('merge_successful_into_system_tests', True) }}> 成功 Hack 并入 system tests</label></p>
 
         <h3>通知</h3>
         <p><label><input type="checkbox" name="hack_notify" {{ 'checked' if nt.get('hack_notify', True) }}> Hack 通知</label></p>
 
         <h3>比赛介绍（Markdown）</h3>
-        <div class="form-group"><textarea name="description" rows="10">{{ description or '' }}</textarea></div>
+        <div class="form-group"><textarea name="description" rows="10" data-md-preview>{{ description or '' }}</textarea></div>
 
         <button class="btn" type="submit">保存</button>
         <a class="btn btn-secondary" href="/admin/contests">取消</a>
