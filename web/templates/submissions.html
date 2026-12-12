@@ -19,7 +19,7 @@
         <td>{{ s.language }}</td>
         <td class="{{ s.pretest_verdict|verdict_class }}">{{ s.pretest_verdict|verdict_name }}</td>
         <td class="{{ s.system_verdict|verdict_class }}">{{ s.system_verdict|verdict_name }}</td>
-        <td class="{{ ('SKIPPED' if s.superseded else s.verdict)|verdict_class }}">{{ ('SKIPPED' if s.superseded else s.verdict)|verdict_name }}</td>
+        <td class="{{ s|display_verdict|verdict_class }}">{{ s|display_verdict|verdict_name }}</td>
         <td class="num">{{ s.time_ms or 0 }}ms</td>
         <td class="muted">{{ s.created_at }}</td>
       </tr>

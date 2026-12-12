@@ -3,6 +3,50 @@
 {% block content %}
 <div class="card">
   <h2>提交 #{{ sub.id }}</h2>
+
+  {% if current_user and current_user.type == 'admin' %}
+  <p>
+    <form method="post" action="/api/admin/submissions/{{ sub.id }}/rejudge" class="admin-act"
+          style="display:inline" data-confirm="确认重测该提交（pretests + system）？">
+      <input type="hidden" name="mode" value="full">
+      <button class="btn btn-sm btn-secondary" type="submit">重测</button>
+    </form>
+    <form method="post" action="/api/admin/submissions/{{ sub.id }}/rejudge" class="admin-act" style="display:inline">
+      <input type="hidden" name="mode" value="pretests">
+      <button class="btn btn-sm btn-secondary" type="submit">仅pretest</button>
+    </form>
+    <form method="post" action="/api/admin/submissions/{{ sub.id }}/rejudge" class="admin-act" style="display:inline">
+      <input type="hidden" name="mode" value="system">
+      <button class="btn btn-sm btn-secondary" type="submit">仅system test</button>
+    </form>
+    {% if sub.verdict == 'CANCELLED' %}
+    <form method="post" action="/api/admin/submissions/{{ sub.id }}/uncancel" class="admin-act" style="display:inline">
+      <button class="btn btn-sm btn-secondary" type="submit">恢复成绩</button>
+    </form>
+    {% else %}
+    <form method="post" action="/api/admin/submissions/{{ sub.id }}/cancel" class="admin-act" style="display:inline">
+      <button class="btn btn-sm btn-danger" type="submit">取消成绩</button>
+    </form>
+    {% endif %}
+  </p>
+  <script>
+  document.querySelectorAll("form.admin-act").forEach(function (f) {
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var c = f.getAttribute("data-confirm");
+      if (c && !confirm(c)) return;
+      fetch(f.action, {method: "POST", body: new FormData(f)})
+        .then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); })
+        .then(function (x) {
+          if (!x.ok) { alert("操作失败：" + (x.d && x.d.detail ? x.d.detail : "")); return; }
+          location.reload();
+        })
+        .catch(function () { alert("操作失败"); });
+    });
+  });
+  </script>
+  {% endif %}
+
   <p class="hint">
     题目 <a href="/problems/{{ sub.problem_id }}">{{ sub.problem_title }}</a> ·
     用户 {{ sub.username }} ·

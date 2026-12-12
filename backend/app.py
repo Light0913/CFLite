@@ -38,6 +38,20 @@ _BADGE_CLASS = {"verdict-ac": "badge-ac", "verdict-fail": "badge-fail",
 templates.env.filters["badge_class"] = lambda v: _BADGE_CLASS.get(verdict_class(v), "badge-gray")
 templates.env.filters["markdown"] = lambda s: Markup(minimd.render(s or ""))
 
+_PASS_VERDICTS = {"AC", "PRETESTS_PASSED"}
+
+
+def _display_verdict(sub) -> str:
+    """被覆盖的提交：只有「通过」类记录显示 SKIPPED，其余保留原 verdict（如 HACKED）。"""
+    sub = sub or {}
+    v = sub.get("verdict") or ""
+    if sub.get("superseded") and v in _PASS_VERDICTS:
+        return "SKIPPED"
+    return v
+
+
+templates.env.filters["display_verdict"] = _display_verdict
+
 _PROC_START = time.time()
 _CODE_SUFFIXES = (".py", ".html", ".css", ".js")
 EXIT_RESTART = 42  # run.bat 看到该退出码会自动拉起新进程
