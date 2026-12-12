@@ -56,7 +56,9 @@
         <textarea name="statement" rows="12" data-md-preview>{{ statement or '' }}</textarea>
 
         <h3>文件</h3>
-        {% if files %}
+        {% if pid == 'new' %}
+        <p class="hint">保存后会创建题目目录，之后可在文件树中上传 / 新建 / 编辑文件。</p>
+        {% else %}
         <div class="file-manager">
           {% for g in files %}
           <details class="file-tree" open>
@@ -66,46 +68,69 @@
               <li>
                 <span class="file-icon">📄</span>
                 <code class="file-name">{{ f }}</code>
+                <a class="btn btn-sm btn-secondary" target="_blank" rel="noopener"
+                   href="/admin/problems/{{ pid }}/file/edit?path={{ (g.prefix ~ f)|urlencode }}">编辑</a>
                 <button type="button" class="btn btn-sm btn-danger del-file"
                         data-name="{{ g.prefix }}{{ f }}">删除</button>
               </li>
               {% endfor %}
             </ul>
+            <div class="file-actions">
+              <button type="button" class="btn btn-sm btn-secondary upload-btn"
+                      data-dir="{{ 'testdata' if g.prefix else '' }}">📤 上传到此文件夹</button>
+              <input type="file" class="upload-input" multiple hidden>
+              <button type="button" class="btn btn-sm btn-secondary new-file-btn"
+                      data-dir="{{ 'testdata' if g.prefix else '' }}">📄 新建文件</button>
+            </div>
           </details>
           {% endfor %}
         </div>
         <script>
-        document.querySelectorAll("button.del-file").forEach(function (b) {
-          b.addEventListener("click", function () {
-            var name = b.getAttribute("data-name");
-            if (!confirm("确定删除 " + name + " ？")) return;
-            fetch("/api/admin/problems/{{ pid }}/file/delete", {
-              method: "POST",
-              headers: {"Content-Type": "application/json"},
-              body: JSON.stringify({name: name})
-            }).then(function (r) { return r.json(); }).then(function () {
-              location.reload();
-            }).catch(function () { alert("删除失败"); });
+        (function(){
+          var pid = "{{ pid }}";
+          document.querySelectorAll("button.del-file").forEach(function (b) {
+            b.addEventListener("click", function () {
+              var name = b.getAttribute("data-name");
+              if (!confirm("确定删除 " + name + " ？")) return;
+              fetch("/api/admin/problems/" + pid + "/file/delete", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({name: name})
+              }).then(function (r) { return r.json(); }).then(function () {
+                location.reload();
+              }).catch(function () { alert("删除失败"); });
+            });
           });
-        });
+          document.querySelectorAll(".file-actions").forEach(function (box) {
+            var ub = box.querySelector(".upload-btn");
+            var input = box.querySelector(".upload-input");
+            var dir = ub.getAttribute("data-dir");
+            ub.addEventListener("click", function () { input.click(); });
+            input.addEventListener("change", function () {
+              if (!input.files || !input.files.length) return;
+              var fd = new FormData();
+              fd.append("dir", dir);
+              for (var i = 0; i < input.files.length; i++) fd.append("files", input.files[i]);
+              fetch("/api/admin/problems/" + pid + "/file/upload", {method: "POST", body: fd})
+                .then(function (r) { return r.json(); }).then(function () {
+                  location.reload();
+                }).catch(function () { alert("上传失败"); });
+            });
+            box.querySelector(".new-file-btn").addEventListener("click", function () {
+              var name = prompt("新建文件名（例如 code.cpp）", "code.cpp");
+              if (!name) return;
+              fetch("/api/admin/problems/" + pid + "/file/create", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({name: name, dir: dir})
+              }).then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); })
+                .then(function (x) {
+                  if (!x.ok) { alert("创建失败：" + ((x.d && x.d.detail) || "")); return; }
+                  location.reload();
+                }).catch(function () { alert("创建失败"); });
+            });
+          });
+        })();
         </script>
-        {% else %}
-        <p class="hint">暂无文件。</p>
         {% endif %}
-
-        <details class="file-tree">
-          <summary><span class="caret">▸</span> 上传文件</summary>
-          <div class="form-group" style="margin-top:8px"><label>上传到</label>
-            <select name="upload_dir">
-              <option value="testdata" selected>testdata/</option>
-              <option value="">题目根目录</option>
-            </select>
-          </div>
-          <input type="file" name="files" multiple>
-          <p class="hint">
-            与表单一起保存。<code>statement.md</code> / <code>solution.cpp</code> 会自动存到题目根目录。
-          </p>
-        </details>
 
         <p><button class="btn" type="submit">保存</button>
         <a class="btn btn-secondary" href="/admin/problems">取消</a></p>

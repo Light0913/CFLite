@@ -1389,6 +1389,95 @@ def _register_admin_routes(app: FastAPI) -> None:
         state.db.write_audit_log(u["id"], "delete_problem_file", "problem:%s" % pid, name, None)
         return {"ok": True}
 
+    @app.post("/api/admin/problems/{pid}/file/upload")
+    async def admin_upload_problem_file(pid: str, request: Request,
+                                        u: dict = Depends(require_admin)):
+        form = await request.form()
+        target = (form.get("dir") or "").strip()
+        pdir = (config.DIRS["problems"] / pid).resolve()
+        dest_dir = (pdir / "testdata").resolve() if target else pdir
+        try:
+            dest_dir.relative_to(pdir)
+        except ValueError:
+            raise HTTPException(400, "非法目录")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        saved = []
+        for f in form.getlist("files"):
+            name = pathlib.Path(getattr(f, "filename", "") or "").name
+            if not name:
+                continue
+            content = await f.read()
+            if not content:
+                continue
+            (dest_dir / name).write_bytes(content)
+            saved.append(name)
+        state.problem_repo.scan()
+        state.db.write_audit_log(u["id"], "upload_problem_file", "problem:%s" % pid,
+                                 target or "root", ",".join(saved))
+        return {"ok": True, "saved": saved}
+
+    @app.post("/api/admin/problems/{pid}/file/create")
+    async def admin_create_problem_file(pid: str, payload: dict,
+                                        u: dict = Depends(require_admin)):
+        name = pathlib.Path((payload or {}).get("name") or "").name
+        target = (payload or {}).get("dir") or ""
+        if not name or name in (".", ".."):
+            raise HTTPException(400, "文件名非法")
+        pdir = (config.DIRS["problems"] / pid).resolve()
+        dest_dir = (pdir / "testdata").resolve() if target else pdir
+        try:
+            dest_dir.relative_to(pdir)
+        except ValueError:
+            raise HTTPException(400, "非法目录")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        p = dest_dir / name
+        if p.exists():
+            raise HTTPException(400, "文件已存在")
+        p.write_bytes(b"")
+        state.problem_repo.scan()
+        state.db.write_audit_log(u["id"], "create_problem_file", "problem:%s" % pid, None,
+                                 str(p.relative_to(pdir)).replace("\\", "/"))
+        return {"ok": True, "path": str(p.relative_to(pdir)).replace("\\", "/")}
+
+    @app.get("/admin/problems/{pid}/file/edit", response_class=HTMLResponse)
+    async def admin_problem_file_edit(request: Request, pid: str, path: str = "",
+                                      u: dict = Depends(require_admin)):
+        pdir = (config.DIRS["problems"] / pid).resolve()
+        target = (pdir / path).resolve()
+        try:
+            target.relative_to(pdir)
+        except ValueError:
+            raise HTTPException(400, "非法路径")
+        if not target.is_file():
+            raise HTTPException(404, "文件不存在")
+        raw = target.read_bytes()
+        binary = b"\x00" in raw[:8000]
+        content = "" if binary else raw.decode("utf-8", "replace")
+        return templates.TemplateResponse(request, "admin/file_edit.html",
+                                          _ctx(request, u, pid=pid, path=path,
+                                               content=content, binary=binary, size=len(raw)))
+
+    @app.post("/api/admin/problems/{pid}/file/save")
+    async def admin_problem_file_save(pid: str, payload: dict,
+                                      u: dict = Depends(require_admin)):
+        path = (payload or {}).get("path") or ""
+        content = (payload or {}).get("content")
+        if content is None:
+            raise HTTPException(400, "缺少内容")
+        pdir = (config.DIRS["problems"] / pid).resolve()
+        target = (pdir / path).resolve()
+        try:
+            target.relative_to(pdir)
+        except ValueError:
+            raise HTTPException(400, "非法路径")
+        if not target.is_file():
+            raise HTTPException(404, "文件不存在")
+        target.write_text(content, encoding="utf-8")
+        state.problem_repo.scan()
+        state.db.write_audit_log(u["id"], "edit_problem_file", "problem:%s" % pid, path,
+                                 "%d bytes" % len(content.encode("utf-8")))
+        return {"ok": True}
+
     @app.post("/api/admin/markdown/preview")
     async def admin_md_preview(payload: dict, u: dict = Depends(require_admin)):
         text = (payload or {}).get("text") or ""

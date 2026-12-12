@@ -230,6 +230,13 @@ pre.code-block { background: #f6f8fa; border: 1px solid var(--border); border-ra
 }
 .file-tree[open] > summary .caret { transform: rotate(90deg); }
 .file-tree .file-list { margin: 4px 0 8px 18px; }
+.file-actions { display: flex; gap: 8px; padding: 4px 0 6px 18px; flex-wrap: wrap; }
+.file-editor {
+  width: 100%; min-height: 60vh; box-sizing: border-box;
+  font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px;
+  padding: 10px; border: 1px solid var(--border); border-radius: 6px;
+  line-height: 1.5; resize: vertical; background: #fbfbfd;
+}
 .file-list { list-style: none; padding: 0; margin: 8px 0; }
 .file-list li {
   display: flex; gap: 10px; align-items: center; padding: 4px 0;

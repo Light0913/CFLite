@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}编辑文件 · CFLite{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>编辑：{{ path }}</h2>
+  <p class="hint">题目 #{{ pid }} · {{ size }} 字节</p>
+  {% if binary %}
+  <p class="hint">二进制文件，无法以文本方式编辑。</p>
+  {% else %}
+  <textarea id="file-content" class="file-editor" spellcheck="false">{{ content }}</textarea>
+  <p>
+    <button id="save-btn" class="btn">💾 保存</button>
+    <a class="btn btn-secondary" href="/admin/problems/{{ pid }}/edit">返回编辑页</a>
+    <span id="save-status" class="hint"></span>
+  </p>
+  <script>
+  (function(){
+    var ta = document.getElementById("file-content");
+    var btn = document.getElementById("save-btn");
+    var st = document.getElementById("save-status");
+    ta.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        btn.click();
+      }
+    });
+    btn.addEventListener("click", function () {
+      btn.disabled = true;
+      st.textContent = "保存中…";
+      fetch("/api/admin/problems/{{ pid }}/file/save", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({path: {{ path|tojson }}, content: ta.value})
+      }).then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); })
+        .then(function(x){
+          st.textContent = x.ok ? "已保存" : ("保存失败：" + ((x.d && x.d.detail) || "未知错误"));
+        })
+        .catch(function(){ st.textContent = "保存失败"; })
+        .then(function(){ btn.disabled = false; });
+    });
+  })();
+  </script>
+  {% endif %}
+</div>
+{% endblock %}
