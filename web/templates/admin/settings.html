@@ -50,6 +50,7 @@
       {% if update and update.has_update %}
       <button id="download-update-btn" class="btn" data-tag="{{ update.latest }}">下载更新（{{ update.latest }}）</button>
       {% endif %}
+      <p id="update-status" class="hint"></p>
       <p class="hint">仓库：<a href="https://github.com/Light0913/CFLite" target="_blank" rel="noopener">Light0913/CFLite</a></p>
     </div>
 
@@ -90,27 +91,43 @@
       location.reload();
     }).catch(function(){ alert('操作失败'); });
   });
+  function setUpdateStatus(t) {
+    var el = document.getElementById('update-status');
+    if (el) el.textContent = t || '';
+  }
   function dlUpdate(tag, done){
     if (!confirm('发现新版本 ' + tag + '，是否下载更新包？')) { if (done) done(); return; }
+    setUpdateStatus('下载中…（请稍候，完成后会提示是否应用）');
     fetch('/api/admin/download-update', {method:'POST',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({tag: tag})})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(x){
-        if (!x.ok) { alert('下载失败：' + (x.d && x.d.detail ? x.d.detail : '未知错误')); if (done) done(); return; }
+        if (!x.ok) {
+          setUpdateStatus('下载失败');
+          alert('下载失败：' + (x.d && x.d.detail ? x.d.detail : '未知错误'));
+          if (done) done(); return;
+        }
+        setUpdateStatus('已下载：' + x.d.path);
         if (!confirm('已下载到：\n' + x.d.path + '\n\n是否立即应用并重启？\n（覆盖 backend/web 等代码；data、users.json、contests、problems 会保留）')) {
           if (done) done(); return;
         }
+        setUpdateStatus('应用中…，随后会自动重启，请稍候');
         fetch('/api/admin/apply-update', {method:'POST',
           headers:{'Content-Type':'application/json'}, body: JSON.stringify({path: x.d.path})})
           .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
           .then(function(y){
-            if (!y.ok) { alert('应用失败：' + (y.d && y.d.detail ? y.d.detail : '未知错误')); if (done) done(); return; }
+            if (!y.ok) {
+              setUpdateStatus('应用失败');
+              alert('应用失败：' + (y.d && y.d.detail ? y.d.detail : '未知错误'));
+              if (done) done(); return;
+            }
+            setUpdateStatus('已应用，等待服务重启…');
             if (window.CFLiteWaitForServer) window.CFLiteWaitForServer(function(){ location.reload(); });
             else location.reload();
           })
-          .catch(function(){ alert('应用失败'); if (done) done(); });
+          .catch(function(){ setUpdateStatus('应用失败'); alert('应用失败'); if (done) done(); });
       })
-      .catch(function(){ alert('下载失败'); if (done) done(); });
+      .catch(function(){ setUpdateStatus('下载失败'); alert('下载失败'); if (done) done(); });
   }
 
   var ub = document.getElementById('check-update-btn');
