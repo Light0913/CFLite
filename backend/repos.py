@@ -126,7 +126,7 @@ class ProblemRepo:
 
         checker_bin = ""
         checker_src_path = ""
-        if checker_type == "testlib" and checker_src:
+        if checker_src:  # default / testlib 都会调用 checker 二进制；无源文件则逐 token 比对
             cpath = pdir / "testdata" / checker_src
             if cpath.is_file():
                 checker_bin = _out("checkers", cpath)
@@ -218,6 +218,9 @@ class ContestRepo:
         if not self.current_id:
             return None
         return self.contests.get(self.current_id)
+
+    def get(self, cid: str) -> dict | None:
+        return self.contests.get(cid)
 
     def all(self) -> list[dict]:
         return list(self.contests.values())

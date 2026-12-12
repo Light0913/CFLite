@@ -3,6 +3,7 @@
 {% block content %}
 <div class="admin-layout">
   <nav class="admin-nav">
+    <a href="/admin/contests">比赛</a>
     <a href="/admin/users">用户</a>
     <a href="/admin/submissions">提交</a>
     <a href="/admin/problems" class="active">题目</a>
@@ -11,6 +12,7 @@
   <div>
     <div class="card table-wrap">
       <h2>题目管理</h2>
+      <p><a class="btn" href="/admin/problems/new/edit">➕ 新建题目</a></p>
       <table>
         <thead><tr><th>#</th><th>标题</th><th>类型</th><th>操作</th></tr></thead>
         <tbody>
@@ -20,6 +22,7 @@
             <td><a href="/problems/{{ p.id }}">{{ p.title }}</a></td>
             <td><span class="tag">{{ p.type }}</span></td>
             <td style="white-space:nowrap">
+              <a class="btn btn-sm btn-secondary" href="/admin/problems/{{ p.id }}/edit">编辑</a>
               <form method="post" action="/api/admin/problems/{{ p.id }}/rejudge" style="display:inline"
                     onsubmit="return confirm('确认重测该题全部提交（pretests + system）？')">
                 <input type="hidden" name="mode" value="full">
@@ -35,6 +38,8 @@
               </form>
             </td>
           </tr>
+          {% else %}
+          <tr><td colspan="4" class="muted">暂无题目</td></tr>
           {% endfor %}
         </tbody>
       </table>

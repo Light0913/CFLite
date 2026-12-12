@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
 from . import (codeimage, config, hack, judge as judge_mod, lifecycle, minimd,
-               repos, scoring, services, sse, state, storage, update_check)
+               repos, scoring, services, sse, state, storage, update_check, yamlutil)
 from .db import Database
 from .users import USERNAME_RE, UserStore
 from .utils import (ACLIKE, V_AC, V_CANCELLED, V_CE, V_HACKED,
@@ -184,6 +184,42 @@ def _spawn(coro):
     _bg_tasks.add(t)
     t.add_done_callback(_bg_tasks.discard)
     return t
+
+
+def _parse_base_scores(text: str) -> dict:
+    out = {}
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line or ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        try:
+            out[int(k.strip())] = int(float(v.strip()))
+        except Exception:
+            continue
+    return out
+
+
+def _parse_cases(text: str) -> list[dict]:
+    out = []
+    for line in (text or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            out.append({"input": parts[0], "output": parts[1]})
+    return out
+
+
+def _problem_files(pid: str) -> list[str]:
+    if pid == "new":
+        return []
+    pdir = config.DIRS["problems"] / pid
+    if not pdir.is_dir():
+        return []
+    names: list[str] = []
+    for d in (pdir, pdir / "testdata"):
+        if d.is_dir():
+            names += [f.name for f in d.iterdir() if f.is_file()]
+    return sorted(set(names))
 
 
 # ---------------- 认证 ----------------
@@ -1151,6 +1187,168 @@ def _register_admin_routes(app: FastAPI) -> None:
                                     u: dict = Depends(require_admin)):
         from .admin_actions import admin_rejudge_problem
         return await admin_rejudge_problem(pid, mode, u)
+
+    # ========== 比赛 / 题目 编辑 ==========
+    @app.get("/admin/contests", response_class=HTMLResponse)
+    async def admin_contests(request: Request, u: dict = Depends(require_admin)):
+        return templates.TemplateResponse(request, "admin/contests.html",
+                                          _ctx(request, u, contests=state.contest_repo.all()))
+
+    @app.get("/admin/contests/{cid}/edit", response_class=HTMLResponse)
+    async def admin_contest_edit(request: Request, cid: str, u: dict = Depends(require_admin)):
+        cfg = {}
+        description = ""
+        if cid != "new":
+            p = config.DIRS["contests"] / cid / "contest.yaml"
+            if not p.is_file():
+                raise HTTPException(404)
+            cfg = yamlutil.load(p) or {}
+            dp = config.DIRS["contests"] / cid / "description.md"
+            if dp.is_file():
+                description = dp.read_text("utf-8")
+        return templates.TemplateResponse(request, "admin/contest_edit.html",
+                                          _ctx(request, u, cfg=cfg, cid=cid,
+                                               description=description))
+
+    @app.post("/api/admin/contests/{cid}")
+    async def admin_save_contest(cid: str, request: Request, u: dict = Depends(require_admin)):
+        form = await request.form()
+        new_id = (form.get("id") or "").strip() or cid
+        if new_id == "new" or any(ch in new_id for ch in "/\\") or new_id.startswith("."):
+            raise HTTPException(400, "比赛 id 非法")
+        old_dir = config.DIRS["contests"] / cid
+        new_dir = config.DIRS["contests"] / new_id
+        if cid != "new" and old_dir != new_dir and old_dir.is_dir():
+            shutil.move(str(old_dir), str(new_dir))
+        new_dir.mkdir(parents=True, exist_ok=True)
+
+        def _i(name, default):
+            try:
+                return int(float(form.get(name) or default))
+            except Exception:
+                return default
+
+        def _f(name, default):
+            try:
+                return float(form.get(name) or default)
+            except Exception:
+                return default
+
+        cfg = {
+            "id": new_id,
+            "title": form.get("title") or new_id,
+            "mode": form.get("mode") or "score",
+            "start_at": form.get("start_at") or "",
+            "end_at": form.get("end_at") or "",
+            "registration": {
+                "enabled": form.get("registration_enabled") == "on",
+                "close_at": form.get("registration_close_at") or "",
+                "min_password_length": _i("min_password_length", 6),
+                "max_password_length": _i("max_password_length", 64),
+            },
+            "score": {
+                "base_scores": _parse_base_scores(form.get("base_scores") or ""),
+                "duration_minutes": _i("duration_minutes", 120),
+                "wrong_penalty": _i("wrong_penalty", 50),
+                "ignore_verdicts": [x.strip() for x in
+                                    (form.get("ignore_verdicts") or "").split(",") if x.strip()],
+                "decay": {
+                    "enabled": form.get("decay_enabled") == "on",
+                    "type": form.get("decay_type") or "linear",
+                    "floor_ratio": _f("floor_ratio", 0.3),
+                },
+            },
+            "rejudge": {
+                "auto_trigger_after_contest": form.get("rejudge_auto") == "on",
+                "concurrency": _i("rejudge_concurrency", 4),
+            },
+            "hack": {
+                "enabled": form.get("hack_enabled") == "on",
+                "successful_hack_points": _i("successful_hack_points", 100),
+                "unsuccessful_hack_penalty": _i("unsuccessful_hack_penalty", 50),
+                "invalid_input_penalty": _i("invalid_input_penalty", 0),
+                "validator_required": form.get("validator_required") == "on",
+                "merge_successful_into_system_tests": form.get("merge_successful") == "on",
+            },
+            "notifications": {"hack_notify": form.get("hack_notify") == "on"},
+        }
+        yamlutil.dump_rt(cfg, new_dir / "contest.yaml")
+        desc = form.get("description")
+        if desc is not None:
+            (new_dir / "description.md").write_text(desc, encoding="utf-8")
+        state.contest_repo.scan()
+        state.db.write_audit_log(u["id"], "save_contest", "contest:%s" % new_id, cid, new_id)
+        return RedirectResponse("/admin/contests", status_code=303)
+
+    @app.get("/admin/problems/{pid}/edit", response_class=HTMLResponse)
+    async def admin_problem_edit(request: Request, pid: str, u: dict = Depends(require_admin)):
+        cfg = {}
+        statement = ""
+        if pid != "new":
+            pdir = config.DIRS["problems"] / pid
+            cp = pdir / "testdata" / "config.yaml"
+            if not cp.is_file():
+                raise HTTPException(404)
+            cfg = yamlutil.load(cp) or {}
+            sp = pdir / "statement.md"
+            if sp.is_file():
+                statement = sp.read_text("utf-8")
+        return templates.TemplateResponse(request, "admin/problem_edit.html",
+                                          _ctx(request, u, cfg=cfg, pid=pid,
+                                               statement=statement, files=_problem_files(pid)))
+
+    @app.post("/api/admin/problems/{pid}")
+    async def admin_save_problem(pid: str, request: Request, u: dict = Depends(require_admin)):
+        form = await request.form()
+        new_id = (form.get("id") or "").strip() or pid
+        try:
+            int(new_id)
+        except ValueError:
+            raise HTTPException(400, "题目 id 必须是数字")
+        old_dir = config.DIRS["problems"] / pid
+        new_dir = config.DIRS["problems"] / new_id
+        if pid != "new" and old_dir != new_dir and old_dir.is_dir():
+            shutil.move(str(old_dir), str(new_dir))
+        pdir = new_dir
+        td = pdir / "testdata"
+        td.mkdir(parents=True, exist_ok=True)
+        for f in form.getlist("files"):
+            name = pathlib.Path(getattr(f, "filename", "") or "").name
+            if not name:
+                continue
+            try:
+                content = await f.read()
+            except Exception:
+                continue
+            if not content:
+                continue
+            if name in ("statement.md", "solution.cpp", "solution.md"):
+                (pdir / name).write_bytes(content)
+            else:
+                (td / name).write_bytes(content)
+        cfg = {
+            "id": int(new_id),
+            "title": form.get("title") or new_id,
+            "type": form.get("type") or "default",
+            "language": form.get("language") or "cpp17",
+            "time": form.get("time") or "1s",
+            "memory": form.get("memory") or "256m",
+            "compile_time": form.get("compile_time") or "10s",
+            "checker_type": form.get("checker_type") or "default",
+            "checker": form.get("checker") or "",
+            "validator": form.get("validator") or "",
+            "cases": {
+                "pretests": _parse_cases(form.get("pretests") or ""),
+                "system_tests": _parse_cases(form.get("system_tests") or ""),
+            },
+        }
+        yamlutil.dump_rt(cfg, td / "config.yaml")
+        st = form.get("statement")
+        if st and st.strip():
+            (pdir / "statement.md").write_text(st, encoding="utf-8")
+        state.problem_repo.scan()
+        state.db.write_audit_log(u["id"], "save_problem", "problem:%s" % new_id, pid, new_id)
+        return RedirectResponse("/admin/problems", status_code=303)
 
     @app.get("/admin/settings", response_class=HTMLResponse)
     async def admin_settings(request: Request, u: dict = Depends(require_admin)):

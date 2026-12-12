@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}管理 · 编辑比赛 · CFLite{% endblock %}
+{% block content %}
+{% set reg = cfg.get('registration') or {} %}
+{% set score = cfg.get('score') or {} %}
+{% set decay = score.get('decay') or {} %}
+{% set rj = cfg.get('rejudge') or {} %}
+{% set hk = cfg.get('hack') or {} %}
+{% set nt = cfg.get('notifications') or {} %}
+<div class="admin-layout">
+  <nav class="admin-nav">
+    <a href="/admin/contests" class="active">比赛</a>
+    <a href="/admin/users">用户</a>
+    <a href="/admin/submissions">提交</a>
+    <a href="/admin/problems">题目</a>
+    <a href="/admin/settings">设置</a>
+  </nav>
+  <div>
+    <div class="card">
+      <h2>{{ '新建比赛' if cid == 'new' else '编辑比赛：' ~ cid }}</h2>
+      <form method="post" action="/api/admin/contests/{{ cid }}">
+        <div class="form-group"><label>比赛 ID（目录名）</label>
+          <input name="id" value="{{ cfg.get('id') or '' }}" required></div>
+        <div class="form-group"><label>标题</label>
+          <input name="title" value="{{ cfg.get('title') or '' }}"></div>
+        <div class="form-group"><label>模式</label>
+          <select name="mode">
+            <option value="score" {{ 'selected' if (cfg.get('mode') or 'score') == 'score' }}>score</option>
+            <option value="acm" {{ 'selected' if cfg.get('mode') == 'acm' }}>acm</option>
+          </select></div>
+        <div class="form-group"><label>开始时间（ISO，含时区）</label>
+          <input name="start_at" value="{{ cfg.get('start_at') or '' }}" placeholder="2026-01-01T00:00:00+08:00"></div>
+        <div class="form-group"><label>结束时间（ISO，含时区）</label>
+          <input name="end_at" value="{{ cfg.get('end_at') or '' }}" placeholder="2026-01-01T02:00:00+08:00"></div>
+
+        <h3>报名</h3>
+        <p><label><input type="checkbox" name="registration_enabled" {{ 'checked' if reg.get('enabled') }}> 允许报名</label></p>
+        <div class="form-group"><label>报名截止（ISO，可空）</label>
+          <input name="registration_close_at" value="{{ reg.get('close_at') or '' }}"></div>
+        <div class="form-group"><label>密码最小长度</label>
+          <input name="min_password_length" type="number" value="{{ reg.get('min_password_length') or 6 }}"></div>
+        <div class="form-group"><label>密码最大长度</label>
+          <input name="max_password_length" type="number" value="{{ reg.get('max_password_length') or 64 }}"></div>
+
+        <h3>计分</h3>
+        <div class="form-group"><label>各题初始满分（每题一行：题号: 分数）</label>
+          <textarea name="base_scores" rows="6">{% for k, v in (score.get('base_scores') or {}).items() %}{{ k }}: {{ v }}
+{% endfor %}</textarea></div>
+        <div class="form-group"><label>衰减窗口时长（分钟）</label>
+          <input name="duration_minutes" type="number" value="{{ score.get('duration_minutes') or 120 }}"></div>
+        <div class="form-group"><label>错误罚分（每次）</label>
+          <input name="wrong_penalty" type="number" value="{{ score.get('wrong_penalty') or 50 }}"></div>
+        <div class="form-group"><label>不计入错误的 verdict（逗号分隔）</label>
+          <input name="ignore_verdicts" value="{{ (score.get('ignore_verdicts') or [])|join(',') }}"></div>
+        <p><label><input type="checkbox" name="decay_enabled" {{ 'checked' if decay.get('enabled') }}> 启用分数衰减</label></p>
+        <div class="form-group"><label>衰减类型</label>
+          <input name="decay_type" value="{{ decay.get('type') or 'linear' }}"></div>
+        <div class="form-group"><label>分数下限比例（0-1）</label>
+          <input name="floor_ratio" type="number" step="0.01" value="{{ decay.get('floor_ratio') or 0.3 }}"></div>
+
+        <h3>赛后重测</h3>
+        <p><label><input type="checkbox" name="rejudge_auto" {{ 'checked' if rj.get('auto_trigger_after_contest', True) }}> 比赛结束自动重测</label></p>
+        <div class="form-group"><label>重测并发数</label>
+          <input name="rejudge_concurrency" type="number" value="{{ rj.get('concurrency') or 4 }}"></div>
+
+        <h3>Hack</h3>
+        <p><label><input type="checkbox" name="hack_enabled" {{ 'checked' if hk.get('enabled') }}> 启用 Hack</label></p>
+        <div class="form-group"><label>成功 Hack 加分</label>
+          <input name="successful_hack_points" type="number" value="{{ hk.get('successful_hack_points') if hk.get('successful_hack_points') is not none else 100 }}"></div>
+        <div class="form-group"><label>失败 Hack 扣分</label>
+          <input name="unsuccessful_hack_penalty" type="number" value="{{ hk.get('unsuccessful_hack_penalty') if hk.get('unsuccessful_hack_penalty') is not none else 50 }}"></div>
+        <div class="form-group"><label>非法输入处罚</label>
+          <input name="invalid_input_penalty" type="number" value="{{ hk.get('invalid_input_penalty') or 0 }}"></div>
+        <p><label><input type="checkbox" name="validator_required" {{ 'checked' if hk.get('validator_required') }}> 提交 Hack 必须通过 validator</label></p>
+        <p><label><input type="checkbox" name="merge_successful" {{ 'checked' if hk.get('merge_successful_into_system_tests', True) }}> 成功 Hack 并入 system tests</label></p>
+
+        <h3>通知</h3>
+        <p><label><input type="checkbox" name="hack_notify" {{ 'checked' if nt.get('hack_notify', True) }}> Hack 通知</label></p>
+
+        <h3>比赛介绍（Markdown）</h3>
+        <div class="form-group"><textarea name="description" rows="10">{{ description or '' }}</textarea></div>
+
+        <button class="btn" type="submit">保存</button>
+        <a class="btn btn-secondary" href="/admin/contests">取消</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

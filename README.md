@@ -97,6 +97,7 @@ Ctime = D × 25 / 12
 ### 通知与管理员
 - 顶部铃铛实时通知（被 Hack、重测结果），打开自动标记已读。
 - 管理员（`/admin`）：
+  - **比赛编辑 / 题目编辑**（`/admin/contests`、`/admin/problems` → 编辑/新建）：可视化编辑 `contest.yaml` / `config.yaml` 全部字段，可**上传测试数据与源码**（`.in`/`.out`/`checker.cpp`/`validator.cpp`/`solution.cpp`/`statement.md`）
   - **用户管理**（增删、改类型、重置密码；**不能修改自己的类型**）
   - **提交管理**（重测 / 仅 pretest / 仅 system test、取消成绩 / 恢复成绩）
   - **设置**：注册开关、**热更新**、操作审计日志

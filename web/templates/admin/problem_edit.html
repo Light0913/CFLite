@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}管理 · 编辑题目 · CFLite{% endblock %}
+{% block content %}
+{% set cases = cfg.get('cases') or {} %}
+{% set pretests = cases.get('pretests') or [] %}
+{% set systems = cases.get('system_tests') or [] %}
+<div class="admin-layout">
+  <nav class="admin-nav">
+    <a href="/admin/contests">比赛</a>
+    <a href="/admin/users">用户</a>
+    <a href="/admin/submissions">提交</a>
+    <a href="/admin/problems" class="active">题目</a>
+    <a href="/admin/settings">设置</a>
+  </nav>
+  <div>
+    <div class="card">
+      <h2>{{ '新建题目' if pid == 'new' else '编辑题目：' ~ pid }}</h2>
+      <form method="post" action="/api/admin/problems/{{ pid }}" enctype="multipart/form-data">
+        <div class="form-group"><label>题目 ID（数字）</label>
+          <input name="id" value="{{ cfg.get('id') or '' }}" required></div>
+        <div class="form-group"><label>标题</label>
+          <input name="title" value="{{ cfg.get('title') or '' }}"></div>
+        <div class="form-group"><label>题型</label>
+          <select name="type">
+            {% for t in ('default', 'interactive', 'communication', 'submit_answer') %}
+            <option value="{{ t }}" {{ 'selected' if (cfg.get('type') or 'default') == t }}>{{ t }}</option>
+            {% endfor %}
+          </select></div>
+        <div class="form-group"><label>语言</label>
+          <select name="language">
+            {% for l in ('cpp11', 'cpp14', 'cpp17', 'cpp20', 'cpp23') %}
+            <option value="{{ l }}" {{ 'selected' if (cfg.get('language') or 'cpp17') == l }}>{{ l }}</option>
+            {% endfor %}
+          </select></div>
+        <div class="form-group"><label>时间限制</label><input name="time" value="{{ cfg.get('time') or '1s' }}"></div>
+        <div class="form-group"><label>内存限制</label><input name="memory" value="{{ cfg.get('memory') or '256m' }}"></div>
+        <div class="form-group"><label>编译时限</label><input name="compile_time" value="{{ cfg.get('compile_time') or '10s' }}"></div>
+        <div class="form-group"><label>Checker 类型</label>
+          <select name="checker_type">
+            <option value="default" {{ 'selected' if (cfg.get('checker_type') or 'default') == 'default' }}>default（自定义 main 返回码）</option>
+            <option value="testlib" {{ 'selected' if cfg.get('checker_type') == 'testlib' }}>testlib（testlib.h）</option>
+          </select></div>
+        <div class="form-group"><label>checker 源文件（放在 testdata/）</label>
+          <input name="checker" value="{{ cfg.get('checker') or '' }}" placeholder="checker.cpp"></div>
+        <div class="form-group"><label>validator 源文件（可选，testdata/）</label>
+          <input name="validator" value="{{ cfg.get('validator') or '' }}" placeholder="validator.cpp"></div>
+
+        <h3>预测试（每行：输入文件 输出文件）</h3>
+        <textarea name="pretests" rows="6" placeholder="1.in 1.out">{% for c in pretests %}{{ c.get('input') }} {{ c.get('output') }}
+{% endfor %}</textarea>
+        <h3>系统测试（每行：输入文件 输出文件）</h3>
+        <textarea name="system_tests" rows="8" placeholder="2.in 2.out">{% for c in systems %}{{ c.get('input') }} {{ c.get('output') }}
+{% endfor %}</textarea>
+
+        <h3>题面（Markdown）</h3>
+        <textarea name="statement" rows="12">{{ statement or '' }}</textarea>
+
+        <h3>上传文件</h3>
+        <p class="hint">
+          可多选。<code>statement.md</code> / <code>solution.cpp</code> 存到题目根目录；
+          其余（<code>*.in</code>、<code>*.out</code>、checker / validator 源码等）存到 <code>testdata/</code>。
+        </p>
+        <input type="file" name="files" multiple>
+        {% if files %}
+        <p class="hint">已有文件：{{ files|join('、') }}</p>
+        {% endif %}
+
+        <p><button class="btn" type="submit">保存</button>
+        <a class="btn btn-secondary" href="/admin/problems">取消</a></p>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

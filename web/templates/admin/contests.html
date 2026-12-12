@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}管理 · 比赛 · CFLite{% endblock %}
+{% block content %}
+<div class="admin-layout">
+  <nav class="admin-nav">
+    <a href="/admin/contests" class="active">比赛</a>
+    <a href="/admin/users">用户</a>
+    <a href="/admin/submissions">提交</a>
+    <a href="/admin/problems">题目</a>
+    <a href="/admin/settings">设置</a>
+  </nav>
+  <div>
+    <div class="card table-wrap">
+      <h2>比赛管理</h2>
+      <p><a class="btn" href="/admin/contests/new/edit">➕ 新建比赛</a></p>
+      <table>
+        <thead><tr><th>ID</th><th>标题</th><th>开始</th><th>结束</th><th>操作</th></tr></thead>
+        <tbody>
+          {% for c in contests %}
+          <tr>
+            <td>{{ c.id }}</td>
+            <td>{{ c.title }}</td>
+            <td class="muted">{{ c.start_at }}</td>
+            <td class="muted">{{ c.end_at }}</td>
+            <td><a href="/admin/contests/{{ c.id }}/edit">编辑</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="muted">暂无比赛</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
