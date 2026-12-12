@@ -116,7 +116,11 @@ def main() -> None:
         _orig_handle_exit(sig, frame)
 
     server.handle_exit = _handle_exit
-    server.run()
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        # Ctrl+C 正常停止：不打印 asyncio 的取消堆栈
+        pass
 
 
 if __name__ == "__main__":
