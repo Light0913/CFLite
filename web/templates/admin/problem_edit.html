@@ -55,23 +55,25 @@
         <h3>题面（Markdown）</h3>
         <textarea name="statement" rows="12" data-md-preview>{{ statement or '' }}</textarea>
 
-        <h3>上传文件</h3>
-        <p class="hint">
-          可多选。<code>statement.md</code> / <code>solution.cpp</code> 存到题目根目录；
-          其余（<code>*.in</code>、<code>*.out</code>、checker / validator 源码等）存到 <code>testdata/</code>。
-        </p>
-        <input type="file" name="files" multiple>
-
+        <h3>文件</h3>
         {% if files %}
-        <h3>已上传文件</h3>
-        <ul class="file-list">
-          {% for f in files %}
-          <li>
-            <code>{{ f }}</code>
-            <button type="button" class="btn btn-sm btn-danger del-file" data-name="{{ f }}">删除</button>
-          </li>
+        <div class="file-manager">
+          {% for g in files %}
+          <details class="file-tree" open>
+            <summary><span class="caret">▸</span> {{ g.label }} <span class="muted">（{{ g.files|length }}）</span></summary>
+            <ul class="file-list">
+              {% for f in g.files %}
+              <li>
+                <span class="file-icon">📄</span>
+                <code class="file-name">{{ f }}</code>
+                <button type="button" class="btn btn-sm btn-danger del-file"
+                        data-name="{{ g.prefix }}{{ f }}">删除</button>
+              </li>
+              {% endfor %}
+            </ul>
+          </details>
           {% endfor %}
-        </ul>
+        </div>
         <script>
         document.querySelectorAll("button.del-file").forEach(function (b) {
           b.addEventListener("click", function () {
@@ -87,7 +89,23 @@
           });
         });
         </script>
+        {% else %}
+        <p class="hint">暂无文件。</p>
         {% endif %}
+
+        <details class="file-tree">
+          <summary><span class="caret">▸</span> 上传文件</summary>
+          <div class="form-group" style="margin-top:8px"><label>上传到</label>
+            <select name="upload_dir">
+              <option value="testdata" selected>testdata/</option>
+              <option value="">题目根目录</option>
+            </select>
+          </div>
+          <input type="file" name="files" multiple>
+          <p class="hint">
+            与表单一起保存。<code>statement.md</code> / <code>solution.cpp</code> 会自动存到题目根目录。
+          </p>
+        </details>
 
         <p><button class="btn" type="submit">保存</button>
         <a class="btn btn-secondary" href="/admin/problems">取消</a></p>

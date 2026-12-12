@@ -8,6 +8,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import secrets
 import shutil
 import sys
@@ -209,20 +210,28 @@ def _parse_cases(text: str) -> list[dict]:
     return out
 
 
-def _problem_files(pid: str) -> list[str]:
-    """题目目录下已有文件（相对路径，如 statement.md、testdata/1.in）。"""
+def _natural_key(name: str):
+    """自然排序：4 before 39（按数字大小，而不是字符串）。"""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name or "")]
+
+
+def _problem_tree(pid: str) -> list[dict]:
+    """题目文件树：[{label, prefix, files}]，按自然顺序排序。"""
     if pid == "new":
         return []
     pdir = config.DIRS["problems"] / pid
     if not pdir.is_dir():
         return []
-    out: list[str] = []
-    for d in (pdir, pdir / "testdata"):
-        if d.is_dir():
-            for f in d.iterdir():
-                if f.is_file():
-                    out.append(str(f.relative_to(pdir)).replace("\\", "/"))
-    return sorted(out)
+    groups: list[dict] = []
+    root_items = sorted([f.name for f in pdir.iterdir() if f.is_file()], key=_natural_key)
+    if root_items:
+        groups.append({"label": "题目根目录", "prefix": "", "files": root_items})
+    td = pdir / "testdata"
+    if td.is_dir():
+        td_items = sorted([f.name for f in td.iterdir() if f.is_file()], key=_natural_key)
+        if td_items:
+            groups.append({"label": "testdata/", "prefix": "testdata/", "files": td_items})
+    return groups
 
 
 # ---------------- 认证 ----------------
@@ -1298,7 +1307,7 @@ def _register_admin_routes(app: FastAPI) -> None:
                 statement = sp.read_text("utf-8")
         return templates.TemplateResponse(request, "admin/problem_edit.html",
                                           _ctx(request, u, cfg=cfg, pid=pid,
-                                               statement=statement, files=_problem_files(pid)))
+                                               statement=statement, files=_problem_tree(pid)))
 
     @app.post("/api/admin/problems/{pid}")
     async def admin_save_problem(pid: str, request: Request, u: dict = Depends(require_admin)):
@@ -1315,6 +1324,8 @@ def _register_admin_routes(app: FastAPI) -> None:
         pdir = new_dir
         td = pdir / "testdata"
         td.mkdir(parents=True, exist_ok=True)
+        upload_dir = (form.get("upload_dir") or "testdata").strip()
+        dest_dir = pdir if upload_dir == "" else td
         for f in form.getlist("files"):
             name = pathlib.Path(getattr(f, "filename", "") or "").name
             if not name:
@@ -1328,7 +1339,7 @@ def _register_admin_routes(app: FastAPI) -> None:
             if name in ("statement.md", "solution.cpp", "solution.md"):
                 (pdir / name).write_bytes(content)
             else:
-                (td / name).write_bytes(content)
+                (dest_dir / name).write_bytes(content)
         cfg = {
             "id": int(new_id),
             "title": form.get("title") or new_id,
@@ -1349,6 +1360,10 @@ def _register_admin_routes(app: FastAPI) -> None:
         st = form.get("statement")
         if st and st.strip():
             (pdir / "statement.md").write_text(st, encoding="utf-8")
+        elif not (pdir / "statement.md").is_file():
+            # 新建题目自动生成题面
+            (pdir / "statement.md").write_text(
+                "# " + (form.get("title") or new_id) + "\n", encoding="utf-8")
         state.problem_repo.scan()
         state.db.write_audit_log(u["id"], "save_problem", "problem:%s" % new_id, pid, new_id)
         return RedirectResponse("/admin/problems", status_code=303)
