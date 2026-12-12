@@ -279,22 +279,28 @@
     });
   }
 
-  // 等待服务重启完成（轮询首页，最多约 60 秒）
+  // 等待服务重启完成：先等旧进程不可用，再等新进程可用（最多约 120 秒）
   function waitForServer(done) {
-    var tries = 0;
+    var tries = 0, sawDown = false;
     function tick() {
       tries++;
       fetch("/", { cache: "no-store" }).then(function (r) {
-        if (r.ok) done();
-        else retry();
-      }).catch(retry);
+        if (r.ok) {
+          if (sawDown) done();
+          else retry();
+        } else {
+          sawDown = true;
+          retry();
+        }
+      }).catch(function () { sawDown = true; retry(); });
     }
     function retry() {
-      if (tries > 120) { done(); return; }
+      if (tries > 240) { done(); return; }
       setTimeout(tick, 500);
     }
     setTimeout(tick, 800);
   }
+  window.CFLiteWaitForServer = waitForServer;
 
   document.addEventListener("DOMContentLoaded", function () {
     initBell();

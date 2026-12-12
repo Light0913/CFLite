@@ -92,6 +92,42 @@ def download(tag: str) -> dict:
     return {"ok": True, "tag": tag, "path": str(dest), "size": dest.stat().st_size}
 
 
+# 只覆盖这些代码/资源，运行数据（data、users.json、contests、problems 等）原样保留
+_APPLY_NAMES = ("backend", "web", "judge", "tools", "vendor",
+                "main.py", "build.bat", "run.bat", "requirements.txt", "README.md")
+
+
+def apply(zip_path: str) -> dict:
+    """解压更新包并把代码覆盖到项目根目录（保留运行数据）。"""
+    import pathlib
+    import zipfile
+
+    zp = pathlib.Path(zip_path)
+    if not zp.is_file():
+        raise ValueError("找不到更新包：%s" % zip_path)
+    dst = config.DIRS["updates"] / ("extract-" + zp.stem)
+    if dst.is_dir():
+        shutil.rmtree(dst, ignore_errors=True)
+    dst.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zp) as z:
+        z.extractall(dst)
+    tops = [p for p in dst.iterdir() if p.is_dir()]
+    top = tops[0] if len(tops) == 1 else dst
+    copied = []
+    for name in _APPLY_NAMES:
+        src = top / name
+        if not src.exists():
+            continue
+        dest = config.ROOT / name
+        if src.is_dir():
+            shutil.copytree(src, dest, dirs_exist_ok=True)
+        else:
+            shutil.copy2(src, dest)
+        copied.append(name)
+    shutil.rmtree(dst, ignore_errors=True)
+    return {"ok": True, "copied": copied}
+
+
 async def background_loop(interval_hours: int = 6) -> None:
     while True:
         try:

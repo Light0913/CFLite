@@ -91,17 +91,24 @@
     }).catch(function(){ alert('操作失败'); });
   });
   function dlUpdate(tag, done){
-    if (!confirm('发现新版本 ' + tag + '，是否下载源码包到 updates/ 目录？\n下载后需手动解压覆盖（请先备份 data/、users.json、contests/、problems/）。')) {
-      if (done) done();
-      return;
-    }
+    if (!confirm('发现新版本 ' + tag + '，是否下载更新包？')) { if (done) done(); return; }
     fetch('/api/admin/download-update', {method:'POST',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({tag: tag})})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(x){
-        if (x.ok) alert('已下载到：\n' + x.d.path + '\n\n解压后覆盖项目文件即可。');
-        else alert('下载失败：' + (x.d && x.d.detail ? x.d.detail : '未知错误'));
-        if (done) done();
+        if (!x.ok) { alert('下载失败：' + (x.d && x.d.detail ? x.d.detail : '未知错误')); if (done) done(); return; }
+        if (!confirm('已下载到：\n' + x.d.path + '\n\n是否立即应用并重启？\n（覆盖 backend/web 等代码；data、users.json、contests、problems 会保留）')) {
+          if (done) done(); return;
+        }
+        fetch('/api/admin/apply-update', {method:'POST',
+          headers:{'Content-Type':'application/json'}, body: JSON.stringify({path: x.d.path})})
+          .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+          .then(function(y){
+            if (!y.ok) { alert('应用失败：' + (y.d && y.d.detail ? y.d.detail : '未知错误')); if (done) done(); return; }
+            if (window.CFLiteWaitForServer) window.CFLiteWaitForServer(function(){ location.reload(); });
+            else location.reload();
+          })
+          .catch(function(){ alert('应用失败'); if (done) done(); });
       })
       .catch(function(){ alert('下载失败'); if (done) done(); });
   }

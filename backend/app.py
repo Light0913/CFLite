@@ -73,13 +73,60 @@ def _code_changed(since: float) -> bool:
     return False
 
 
+def _judging_busy() -> bool:
+    """是否有正在进行的评测（热更新前等待它结束）。"""
+    try:
+        n = state.db.query_scalar(
+            "SELECT COUNT(*) FROM submissions WHERE status='judging' "
+            "OR pretest_status='judging' OR system_status='judging'") or 0
+        h = state.db.query_scalar(
+            "SELECT COUNT(*) FROM hacks WHERE status IN ('judging','merging')") or 0
+        return (n + h) > 0
+    except Exception:
+        return False
+
+
+async def _recover_pending() -> int:
+    """重启后恢复被中断的评测：pending/judging 的提交与 Hack 重新排队。"""
+    n = 0
+    for s in state.db.query("SELECT * FROM submissions WHERE status IN ('pending','judging')"):
+        sid = s["id"]
+        attempt = s["attempt_id"] or uuid.uuid4().hex
+        ps = s.get("pretest_status") or ""
+        ss = s.get("system_status") or ""
+        if ps in ("pending", "judging") and not s.get("pretest_verdict"):
+            state.db.execute(
+                "UPDATE submissions SET status='pending', pretest_status='pending', "
+                "attempt_id=? WHERE id=?", (attempt, sid))
+            _spawn(services.run_and_track(sid, attempt, "pretests"))
+            n += 1
+        elif ss in ("pending", "judging") and not s.get("system_verdict"):
+            state.db.execute(
+                "UPDATE submissions SET status='pending', system_status='pending', "
+                "attempt_id=? WHERE id=?", (attempt, sid))
+            _spawn(services.run_and_track(sid, attempt, "system_tests"))
+            n += 1
+        else:
+            state.db.execute("UPDATE submissions SET status='done' WHERE id=?", (sid,))
+    for h in state.db.query("SELECT id FROM hacks WHERE status IN ('pending','judging','merging')"):
+        state.db.execute("UPDATE hacks SET status='pending' WHERE id=?", (h["id"],))
+        _spawn(hack.judge_hack(h["id"]))
+        n += 1
+    return n
+
+
 def _restart_now() -> None:
     """先让响应发出，再重启。
 
+    - 先等待正在进行的评测结束（最多 30 秒），避免热更新打断评测；
     - 由 run.bat 守护时（CFLITE_SUPERVISED=1）：直接以退出码 42 退出，由 run.bat 拉起；
     - 直接 `python main.py` 启动时：自己拉起一个 helper，等端口释放后重新启动 main.py。
     """
     time.sleep(0.8)
+    for _ in range(60):
+        if not _judging_busy():
+            break
+        time.sleep(0.5)
     supervised = bool(os.environ.get("CFLITE_SUPERVISED"))
     if not supervised:
         try:
@@ -330,6 +377,7 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     async def _startup():
         state.db.cleanup_sessions()
+        _spawn(_recover_pending())
         _spawn(lifecycle.tick_lifecycle())
         _spawn(update_check.background_loop())
 
@@ -1139,6 +1187,28 @@ def _register_admin_routes(app: FastAPI) -> None:
         except Exception as e:
             raise HTTPException(500, "下载失败: %s" % e)
         state.db.write_audit_log(u["id"], "download_update", "system", None, tag)
+        return res
+
+    @app.post("/api/admin/apply-update")
+    async def admin_apply_update(background: BackgroundTasks, payload: dict,
+                                 u: dict = Depends(require_admin)):
+        """解压更新包并覆盖代码（保留运行数据），随后自动重启。"""
+        zip_path = (payload or {}).get("path") or ""
+        if not zip_path or not pathlib.Path(zip_path).is_file():
+            tag = (payload or {}).get("tag") or (update_check.cached() or {}).get("latest") or ""
+            if not tag:
+                raise HTTPException(400, "没有可用的更新包，请先检查更新并下载")
+            try:
+                res = await asyncio.to_thread(update_check.download, tag)
+            except Exception as e:
+                raise HTTPException(500, "下载失败: %s" % e)
+            zip_path = res["path"]
+        try:
+            res = await asyncio.to_thread(update_check.apply, zip_path)
+        except Exception as e:
+            raise HTTPException(500, "应用失败: %s" % e)
+        state.db.write_audit_log(u["id"], "apply_update", "system", None, zip_path)
+        background.add_task(_restart_now)
         return res
 
     @app.post("/api/admin/settings/registration")
