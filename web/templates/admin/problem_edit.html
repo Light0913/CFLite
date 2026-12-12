@@ -71,7 +71,7 @@
                 <a class="btn btn-sm btn-secondary" target="_blank" rel="noopener"
                    href="/admin/problems/{{ pid }}/file/edit?path={{ (g.prefix ~ f)|urlencode }}">编辑</a>
                 <button type="button" class="btn btn-sm btn-danger del-file"
-                        data-name="{{ g.prefix }}{{ f }}">删除</button>
+                        data-name="{{ g.prefix }}{{ f }}" data-confirm="确定删除该文件？">删除</button>
               </li>
               {% endfor %}
             </ul>
@@ -91,7 +91,6 @@
           document.querySelectorAll("button.del-file").forEach(function (b) {
             b.addEventListener("click", function () {
               var name = b.getAttribute("data-name");
-              if (!confirm("确定删除 " + name + " ？")) return;
               fetch("/api/admin/problems/" + pid + "/file/delete", {
                 method: "POST", headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({name: name})

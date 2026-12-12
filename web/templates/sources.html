@@ -11,7 +11,7 @@
       用户 {{ s.username }} · 提交 #{{ s.id }} ·
       <span class="{{ s.verdict|verdict_class }}">{{ s.verdict|verdict_name }}</span> ·
       <span class="muted">{{ s.created_at }}</span>
-      <a class="btn btn-danger btn-sm" href="/problems/{{ pid }}/hack/{{ s.id }}">Hack</a>
+      <a class="btn btn-danger btn-sm" href="/problems/{{ pid }}/hack/{{ s.id }}" data-confirm="确定进入 Hack 页面？">Hack</a>
     </p>
     {% if s.code_text %}<pre class="code-block">{{ s.code_text }}</pre>{% endif %}
     {% if s.code_img %}<img src="data:image/png;base64,{{ s.code_img }}" style="max-width:100%;border:1px solid var(--border)" alt="code">{% endif %}

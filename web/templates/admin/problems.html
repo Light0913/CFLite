@@ -36,6 +36,10 @@
                 <input type="hidden" name="mode" value="system">
                 <button class="btn btn-sm btn-secondary" type="submit">整题仅system test</button>
               </form>
+              <form method="post" action="/api/admin/problems/{{ p.id }}/delete" style="display:inline">
+                <button class="btn btn-sm btn-danger" type="submit"
+                        data-confirm="确定删除题目 {{ p.id }}？此操作不可恢复！">删除</button>
+              </form>
             </td>
           </tr>
           {% else %}

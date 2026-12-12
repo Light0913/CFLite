@@ -1292,6 +1292,16 @@ def _register_admin_routes(app: FastAPI) -> None:
         state.db.write_audit_log(u["id"], "save_contest", "contest:%s" % new_id, cid, new_id)
         return RedirectResponse("/admin/contests", status_code=303)
 
+    @app.post("/api/admin/contests/{cid}/delete")
+    async def admin_delete_contest(cid: str, u: dict = Depends(require_admin)):
+        d = config.DIRS["contests"] / cid
+        if cid == "new" or not d.is_dir():
+            raise HTTPException(404, "比赛不存在")
+        shutil.rmtree(d)
+        state.contest_repo.scan()
+        state.db.write_audit_log(u["id"], "delete_contest", "contest:%s" % cid, cid, None)
+        return RedirectResponse("/admin/contests", status_code=303)
+
     @app.get("/admin/problems/{pid}/edit", response_class=HTMLResponse)
     async def admin_problem_edit(request: Request, pid: str, u: dict = Depends(require_admin)):
         cfg = {}
@@ -1366,6 +1376,16 @@ def _register_admin_routes(app: FastAPI) -> None:
                 "# " + (form.get("title") or new_id) + "\n", encoding="utf-8")
         state.problem_repo.scan()
         state.db.write_audit_log(u["id"], "save_problem", "problem:%s" % new_id, pid, new_id)
+        return RedirectResponse("/admin/problems", status_code=303)
+
+    @app.post("/api/admin/problems/{pid}/delete")
+    async def admin_delete_problem(pid: str, u: dict = Depends(require_admin)):
+        d = config.DIRS["problems"] / pid
+        if not d.is_dir():
+            raise HTTPException(404, "题目不存在")
+        shutil.rmtree(d)
+        state.problem_repo.scan()
+        state.db.write_audit_log(u["id"], "delete_problem", "problem:%s" % pid, pid, None)
         return RedirectResponse("/admin/problems", status_code=303)
 
     @app.post("/api/admin/problems/{pid}/file/delete")

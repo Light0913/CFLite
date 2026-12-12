@@ -42,7 +42,7 @@
               </form>
               {% if u.id != current_user.id %}
               <form method="post" action="/api/admin/users/{{ u.id }}/delete" style="display:inline">
-                <button class="btn btn-sm btn-danger" type="submit" onclick="return confirm('确认删除？')">删除</button>
+                <button class="btn btn-sm btn-danger" type="submit" data-confirm="确定删除该用户？此操作不可恢复！">删除</button>
               </form>
               {% endif %}
             </td>

@@ -77,6 +77,22 @@
   };
 
   // 通知铃铛
+  // 所有红色按钮（危险操作）统一二次确认；可用 data-confirm 自定义提示
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    while (t && t.nodeType === 1) {
+      if (t.classList.contains("btn-danger")) {
+        var msg = t.getAttribute("data-confirm") || "确定执行该操作？此操作可能不可撤销。";
+        if (!window.confirm(msg)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
+      t = t.parentNode;
+    }
+  }, true);
+
   function initBell() {
     var bell = document.getElementById("notif-bell");
     if (!bell) return;

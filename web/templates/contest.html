@@ -33,7 +33,7 @@
       <hr>
       <form method="post" action="/api/admin/contest/end"
             onsubmit="return confirm('确定提前结束比赛？将触发赛后重测并封榜。')">
-        <button class="btn btn-danger" type="submit">提前结束比赛</button>
+        <button class="btn btn-danger" type="submit" data-confirm="确定提前结束比赛？结束后不可恢复。">提前结束比赛</button>
       </form>
       {% endif %}
       {% if contest_status in ('draining','rejudging','finalized') %}

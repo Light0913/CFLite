@@ -25,7 +25,7 @@
     </form>
     {% else %}
     <form method="post" action="/api/admin/submissions/{{ sub.id }}/cancel" class="admin-act" style="display:inline">
-      <button class="btn btn-sm btn-danger" type="submit">取消成绩</button>
+      <button class="btn btn-sm btn-danger" type="submit" data-confirm="确定取消该提交的成绩？">取消成绩</button>
     </form>
     {% endif %}
   </p>

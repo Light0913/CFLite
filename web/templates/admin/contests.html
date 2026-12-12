@@ -22,7 +22,13 @@
             <td>{{ c.title }}</td>
             <td class="muted">{{ c.start_at }}</td>
             <td class="muted">{{ c.end_at }}</td>
-            <td><a href="/admin/contests/{{ c.id }}/edit">编辑</a></td>
+            <td style="white-space:nowrap">
+              <a class="btn btn-sm btn-secondary" href="/admin/contests/{{ c.id }}/edit">编辑</a>
+              <form method="post" action="/api/admin/contests/{{ c.id }}/delete" style="display:inline">
+                <button class="btn btn-sm btn-danger" type="submit"
+                        data-confirm="确定删除比赛 {{ c.id }}？此操作不可恢复！">删除</button>
+              </form>
+            </td>
           </tr>
           {% else %}
           <tr><td colspan="5" class="muted">暂无比赛</td></tr>
