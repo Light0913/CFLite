@@ -56,7 +56,7 @@ GXX = MINGW_HOME / "bin" / "g++.exe"
 GCC_VERSION_LINE = _gcc_version(GXX)
 
 # 本地版本（与 GitHub 仓库最新 tag 比较）
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 
 # 目录表
 DIRS = {

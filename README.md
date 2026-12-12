@@ -6,7 +6,7 @@ Windows 10/11 单机在线判题工具（OJ）。基于 **FastAPI + Jinja2 + 原
 **无 Node / 无 WSL / 无 Docker / 无 MSYS2 / 无 CDN。可移植到任意 Windows 电脑。**
 支持**一键热更新（数据 + 代码，不停服）**。
 
-**当前版本：v0.3.1**（版本号见 `backend/config.py` 的 `VERSION`，设置页「检查更新」会与仓库最新 tag 比较）。
+**当前版本：v0.4.0**（版本号见 `backend/config.py` 的 `VERSION`，设置页「检查更新」会与仓库最新 tag 比较）。
 
 ---
 
