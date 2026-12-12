@@ -8,6 +8,7 @@ import json
 import pathlib
 import sqlite3
 import threading
+from datetime import timedelta
 
 from . import utils
 
@@ -134,6 +135,13 @@ CREATE TABLE IF NOT EXISTS contest_registrations (
   created_at TEXT NOT NULL,
   PRIMARY KEY (contest_id, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS sessions (
+  session_id TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT
+);
 """
 
 
@@ -218,6 +226,31 @@ class Database:
                 (admin_id, action, target, old_value, new_value, created_at)
             VALUES (?, ?, ?, ?, ?, ?)
         """, (admin_id, action, target, old_value, new_value, utils.now_iso()))
+
+    # ---------- 会话（持久化：热更新 / 重启后登录状态仍保留） ----------
+    def get_session(self, sid: str) -> int | None:
+        row = self.query_one("SELECT user_id FROM sessions WHERE session_id=?", (sid,))
+        return int(row["user_id"]) if row else None
+
+    def set_session(self, sid: str, uid: int, ttl_seconds: int = 30 * 86400) -> None:
+        now = utils.now_iso()
+        try:
+            exp = (utils.parse_dt(now) + timedelta(seconds=ttl_seconds)).isoformat()
+        except Exception:
+            exp = None
+        self.execute(
+            "INSERT OR REPLACE INTO sessions (session_id,user_id,created_at,expires_at) "
+            "VALUES (?,?,?,?)", (sid, uid, now, exp))
+
+    def delete_session(self, sid: str) -> None:
+        self.execute("DELETE FROM sessions WHERE session_id=?", (sid,))
+
+    def cleanup_sessions(self) -> None:
+        try:
+            self.execute("DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at < ?",
+                         (utils.now_iso(),))
+        except Exception:
+            pass
 
 
 class _Tx:

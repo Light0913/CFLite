@@ -37,9 +37,11 @@ def _sha1(path: pathlib.Path) -> str:
 
 def _compile_tool(src: pathlib.Path, out: pathlib.Path) -> tuple[bool, str]:
     out.parent.mkdir(parents=True, exist_ok=True)
+    # 允许 #include "testlib.h"：源码目录 + judge/ + 项目根目录
+    incs = ["-I", str(src.parent), "-I", str(config.ROOT / "judge"), "-I", str(config.ROOT)]
     try:
         p = subprocess.run(
-            [str(config.GXX), "-O2", "-std=c++23", "-static", "-static-libgcc",
+            [str(config.GXX), "-O2", "-std=c++23", *incs, "-static", "-static-libgcc",
              "-static-libstdc++", str(src), "-o", str(out)],
             capture_output=True, text=True, timeout=60,
         )

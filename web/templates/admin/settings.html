@@ -36,6 +36,24 @@
     </div>
 
     <div class="settings-card">
+      <h3>检查更新（GitHub）</h3>
+      {% if update and update.latest %}
+      <p>
+        当前版本：v{{ update.current }}　最新版本：{{ update.latest }}
+        {% if update.has_update %}<span class="status-enabled">● 有新版本</span>{% else %}<span class="muted">已是最新</span>{% endif %}
+      </p>
+      <p class="hint">上次检查：{{ update.checked_at }}</p>
+      {% else %}
+      <p class="hint">尚未检查（启动后会自动检查，也可点下方按钮）。</p>
+      {% endif %}
+      <button id="check-update-btn" class="btn btn-secondary">检查更新</button>
+      {% if update and update.has_update %}
+      <button id="download-update-btn" class="btn" data-tag="{{ update.latest }}">下载更新（{{ update.latest }}）</button>
+      {% endif %}
+      <p class="hint">仓库：<a href="https://github.com/Light0913/CFLite" target="_blank" rel="noopener">Light0913/CFLite</a></p>
+    </div>
+
+    <div class="settings-card">
       <h3>操作审计日志（最近 20 条）</h3>
       <table>
         <thead><tr><th>时间</th><th>管理员</th><th>操作</th><th>对象</th><th>旧值</th><th>新值</th></tr></thead>
@@ -72,6 +90,35 @@
       location.reload();
     }).catch(function(){ alert('操作失败'); });
   });
+  function dlUpdate(tag, done){
+    if (!confirm('发现新版本 ' + tag + '，是否下载源码包到 updates/ 目录？\n下载后需手动解压覆盖（请先备份 data/、users.json、contests/、problems/）。')) {
+      if (done) done();
+      return;
+    }
+    fetch('/api/admin/download-update', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({tag: tag})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(x){
+        if (x.ok) alert('已下载到：\n' + x.d.path + '\n\n解压后覆盖项目文件即可。');
+        else alert('下载失败：' + (x.d && x.d.detail ? x.d.detail : '未知错误'));
+        if (done) done();
+      })
+      .catch(function(){ alert('下载失败'); if (done) done(); });
+  }
+
+  var ub = document.getElementById('check-update-btn');
+  if (ub) ub.addEventListener('click', function(){
+    ub.disabled = true; ub.textContent = '检查中…';
+    fetch('/api/admin/check-update', {method:'POST'}).then(function(r){return r.json();}).then(function(d){
+      ub.disabled = false; ub.textContent = '检查更新';
+      if (!d || !d.latest) { alert('检查失败（网络错误，或仓库没有 release / tag）'); return; }
+      if (!d.has_update) { alert('当前 v' + d.current + '，已是最新（' + d.latest + '）'); location.reload(); return; }
+      dlUpdate(d.latest, function(){ location.reload(); });
+    }).catch(function(){ ub.disabled = false; ub.textContent = '检查更新'; alert('检查失败'); });
+  });
+
+  var db = document.getElementById('download-update-btn');
+  if (db) db.addEventListener('click', function(){ dlUpdate(db.getAttribute('data-tag')); });
 })();
 </script>
 {% endblock %}

@@ -1,4 +1,5 @@
 @echo off
+set "CFLITE_SUPERVISED=1"
 cd /d "%~dp0"
 :loop
 python main.py

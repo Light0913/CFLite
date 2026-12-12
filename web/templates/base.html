@@ -13,7 +13,8 @@
   <div class="contest-name">{{ contest.title if contest else '无比赛' }}</div>
   <div class="countdown" id="countdown"
        data-start="{{ contest.start_at if contest else '' }}"
-       data-end="{{ contest.end_at if contest else '' }}"></div>
+       data-end="{{ contest.end_at if contest else '' }}"
+       data-status="{{ contest_status }}"></div>
   {% if current_user %}
   <div class="bell" id="notif-bell">
     🔔<span class="badge" id="notif-badge"></span>
@@ -65,6 +66,9 @@
 (function(){
   var cd = document.getElementById('countdown');
   if (!cd) return;
+  // 管理员提前结束后，状态已不是 running/scheduled，直接显示已结束，不再倒计时
+  var st = cd.getAttribute('data-status');
+  if (st && st !== 'running' && st !== 'scheduled') { cd.textContent = '已结束'; return; }
   function fmt(s){ if(s<0)s=0; var h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=s%60;
     return (h>0?h+'h ':'')+m+'m '+sec+'s'; }
   function upd(){

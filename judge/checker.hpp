@@ -7,8 +7,8 @@
 namespace cflite {
 
 struct CheckerConfig {
-    std::string type = "default";  // default | testlib
-    std::wstring bin;              // testlib checker.exe 绝对路径
+    std::string type = "default";  // default（自定义 main 返回码） | testlib（testlib.h）
+    std::wstring bin;              // checker.exe 绝对路径（为空则逐 token 比对）
     long long time_limit_ms = 3000;
     long long memory_limit_mb = 512;
 };

@@ -36,43 +36,33 @@ if errorlevel 1 (
 )
 
 REM ---------- 3. Locate MinGW and build judge.exe ----------
+REM ???????MINGW_HOME ?????? PATH ?? g++?
 echo [3/4] Building judge.exe ...
 set "GXX="
-call :try_gxx "%MINGW_HOME%\bin\g++.exe"
-call :try_gxx "D:\mingw64\bin\g++.exe"
-call :try_gxx "C:\mingw64\bin\g++.exe"
-call :try_gxx "C:\Program Files\MinGW64\bin\g++.exe"
-call :try_gxx "C:\Program Files\mingw64\bin\g++.exe"
-call :try_gxx "C:\Program Files (x86)\mingw64\bin\g++.exe"
-call :try_gxx "C:\msys64\mingw64\bin\g++.exe"
-call :try_gxx "C:\msys64\ucrt64\bin\g++.exe"
-call :try_gxx "C:\w64devkit\bin\g++.exe"
-    if not defined GXX (
-        where g++ >nul 2>&1
-        if not errorlevel 1 (
-            for /f "delims=" %%G in ('where g++') do if not defined GXX set "GXX=%%G"
-        )
+if defined MINGW_HOME if exist "%MINGW_HOME%\bin\g++.exe" set "GXX=%MINGW_HOME%\bin\g++.exe"
+if not defined GXX (
+    for /f "delims=" %%G in ('where g++ 2^>nul') do if not defined GXX set "GXX=%%G"
+)
+if defined GXX (
+    echo        Compiler: !GXX!
+    if not exist bin mkdir bin
+    set "SRCS="
+    for %%F in (judge\*.cpp) do set "SRCS=!SRCS! "%%F""
+    "!GXX!" -O2 -std=c++23 -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -static -static-libgcc -static-libstdc++ !SRCS! -o bin\judge.exe -lpsapi -luserenv -lshell32 -ladvapi32
+    if errorlevel 1 (
+        echo [ERROR] judge.exe build failed
+        goto :fail
     )
-    if defined GXX (
-        echo        Compiler: !GXX!
-        if not exist bin mkdir bin
-        set "SRCS="
-        for %%F in (judge\*.cpp) do set "SRCS=!SRCS! "%%F""
-        "!GXX!" -O2 -std=c++23 -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -static -static-libgcc -static-libstdc++ !SRCS! -o bin\judge.exe -lpsapi -luserenv -lshell32 -ladvapi32
-        if errorlevel 1 (
-            echo [ERROR] judge.exe build failed
-            goto :fail
-        )
+) else (
+    if exist bin\judge.exe (
+        echo        [WARN] MinGW not found; using existing bin\judge.exe.
     ) else (
-        if exist bin\judge.exe (
-            echo        [WARN] MinGW not found; using existing bin\judge.exe.
-        ) else (
-            echo        [ERROR] MinGW-w64 g++.exe not found and bin\judge.exe missing.
-            echo                Install winlibs UCRT pack and unzip to e.g. D:\mingw64,
-            echo                or set MINGW_HOME to its root directory.
-            goto :fail
-        )
+        echo        [ERROR] g++.exe not found.
+        echo                Add MinGW-w64's bin directory to PATH,
+        echo                or set MINGW_HOME to the MinGW root ^(must contain bin\g++.exe^).
+        goto :fail
     )
+)
 
 REM ---------- 4. Init dirs, users.json, run.bat ----------
 echo [4/4] Initializing directories and default admin ...
@@ -85,8 +75,11 @@ if not exist users.json (
 )
 > run.bat (
     echo @echo off
+    echo set "CFLITE_SUPERVISED=1"
     echo cd /d "%%~dp0"
+    echo :loop
     echo !PY! main.py
+    echo if errorlevel 42 if not errorlevel 43 goto loop
     echo pause
 )
 echo        Wrote run.bat
@@ -107,12 +100,6 @@ if defined PY goto :eof
 if "%~1"=="" goto :eof
 %~1 -c "import sys" >nul 2>&1
 if not errorlevel 1 set "PY=%~1"
-goto :eof
-
-:try_gxx
-if defined GXX goto :eof
-if "%~1"=="" goto :eof
-if exist "%~1" set "GXX=%~1"
 goto :eof
 
 :fail

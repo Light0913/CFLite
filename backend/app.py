@@ -10,6 +10,7 @@ import os
 import pathlib
 import secrets
 import shutil
+import sys
 import time
 import uuid
 import zipfile
@@ -23,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
 from . import (codeimage, config, hack, judge as judge_mod, lifecycle, minimd,
-               repos, scoring, services, sse, state, storage)
+               repos, scoring, services, sse, state, storage, update_check)
 from .db import Database
 from .users import USERNAME_RE, UserStore
 from .utils import (ACLIKE, V_AC, V_CANCELLED, V_CE, V_HACKED,
@@ -59,9 +60,25 @@ def _code_changed(since: float) -> bool:
 
 
 def _restart_now() -> None:
-    """由 BackgroundTasks 调用：先让响应发出，再退出进程由 run.bat 重启。"""
+    """先让响应发出，再重启。
+
+    - 由 run.bat 守护时（CFLITE_SUPERVISED=1）：直接以退出码 42 退出，由 run.bat 拉起；
+    - 直接 `python main.py` 启动时：自己拉起一个 helper，等端口释放后重新启动 main.py。
+    """
     time.sleep(0.8)
-    os._exit(EXIT_RESTART)
+    supervised = bool(os.environ.get("CFLITE_SUPERVISED"))
+    if not supervised:
+        try:
+            import subprocess
+
+            helper = config.DIRS["tools"] / "restart_helper.py"
+            if helper.is_file():
+                flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0
+                subprocess.Popen([sys.executable, str(helper)], cwd=str(config.ROOT),
+                                 creationflags=flags, close_fds=True)
+        except Exception:
+            pass
+    os._exit(EXIT_RESTART if supervised else 0)
 
 
 def _scoreboard_html(contest: dict, problems: list[dict], rows: list[dict]) -> str:
@@ -113,12 +130,12 @@ async def current_user(request: Request) -> dict | None:
     sid = request.cookies.get("session_id")
     if not sid:
         return None
-    uid = state.sessions.get(sid)
+    uid = state.db.get_session(sid)
     if not uid:
         return None
     u = state.user_store.get(uid)
     if not u:
-        state.sessions.pop(sid, None)
+        state.db.delete_session(sid)
         return None
     return u
 
@@ -209,7 +226,7 @@ def can_access_problems(viewer, contest) -> bool:
 
 def _set_session(resp: Response, uid: int) -> None:
     sid = secrets.token_urlsafe(32)
-    state.sessions[sid] = uid
+    state.db.set_session(sid, uid)
     resp.set_cookie("session_id", sid, httponly=True, samesite="lax", max_age=86400)
 
 
@@ -283,7 +300,7 @@ def create_app() -> FastAPI:
         """被封禁的用户直接拒绝访问（登录、登出、静态资源除外）。"""
         sid = request.cookies.get("session_id")
         if sid:
-            uid = state.sessions.get(sid)
+            uid = state.db.get_session(sid)
             u = state.user_store.get(uid) if uid else None
             if u and u.get("type") == "banned":
                 path = request.url.path
@@ -298,7 +315,9 @@ def create_app() -> FastAPI:
 
     @app.on_event("startup")
     async def _startup():
+        state.db.cleanup_sessions()
         _spawn(lifecycle.tick_lifecycle())
+        _spawn(update_check.background_loop())
 
     @app.on_event("shutdown")
     async def _shutdown():
@@ -366,8 +385,11 @@ def _register_routes(app: FastAPI) -> None:
         return {"enabled": ok, "reason": reason}
 
     @app.post("/api/logout")
-    async def logout():
+    async def logout(request: Request):
         resp = RedirectResponse("/login", status_code=303)
+        sid = request.cookies.get("session_id")
+        if sid:
+            state.db.delete_session(sid)
         resp.delete_cookie("session_id")
         return resp
 
@@ -612,6 +634,7 @@ def _register_routes(app: FastAPI) -> None:
             "SELECT * FROM submissions WHERE user_id=? ORDER BY id DESC LIMIT 200", (u["id"],))
         for s in subs:
             s["problem_title"] = (state.problem_repo.get(s["problem_id"]) or {}).get("title", f"#{s['problem_id']}")
+            s["username"] = u["username"]  # 「我的提交」里用户名就是自己
         return templates.TemplateResponse(request, "submissions.html", _ctx(request, u, subs=subs))
 
     @app.get("/contests/{cid}/submissions", response_class=HTMLResponse)
@@ -1085,7 +1108,26 @@ def _register_admin_routes(app: FastAPI) -> None:
                    "updated_by_name": (state.user_store.get(meta["updated_by"]) or {}).get("username")
                                       if meta.get("updated_by") else None}
         return templates.TemplateResponse(request, "admin/settings.html", _ctx(request, u,
-            setting=setting, audits=audits))
+            setting=setting, audits=audits, update=update_check.cached()))
+
+    @app.post("/api/admin/check-update")
+    async def admin_check_update(u: dict = Depends(require_admin)):
+        result = await asyncio.to_thread(update_check.check)
+        state.db.write_audit_log(u["id"], "check_update", "system", None,
+                                 result.get("latest") or "")
+        return result
+
+    @app.post("/api/admin/download-update")
+    async def admin_download_update(payload: dict, u: dict = Depends(require_admin)):
+        tag = (payload or {}).get("tag") or (update_check.cached() or {}).get("latest") or ""
+        if not tag:
+            raise HTTPException(400, "没有可下载的版本，请先检查更新")
+        try:
+            res = await asyncio.to_thread(update_check.download, tag)
+        except Exception as e:
+            raise HTTPException(500, "下载失败: %s" % e)
+        state.db.write_audit_log(u["id"], "download_update", "system", None, tag)
+        return res
 
     @app.post("/api/admin/settings/registration")
     async def set_registration(payload: dict, u: dict = Depends(require_admin)):

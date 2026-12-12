@@ -33,14 +33,15 @@ Ver strict_compare(const std::string& out, const std::string& ans) {
 CheckResult run_checker(const CheckerConfig& cfg, const std::wstring& input,
                         const std::wstring& output, const std::wstring& answer) {
     CheckResult r;
-    if (cfg.type != "testlib" || cfg.bin.empty()) {
+    if (cfg.bin.empty()) {
+        // 未提供 checker：逐 token 严格比对
         r.verdict = strict_compare(read_file_bytes(output), read_file_bytes(answer));
         return r;
     }
 
     RunOptions opts;
     opts.exe = cfg.bin;
-    // testlib checker 标准参数：<input> <output> <answer>
+    // checker 标准参数：<input> <output> <answer>（default 自定义 main 与 testlib 一致）
     opts.args = L"\"" + input + L"\" \"" + output + L"\" \"" + answer + L"\"";
     opts.workdir = cfg.bin.substr(0, cfg.bin.find_last_of(L"\\/"));
     opts.time_limit_ms = cfg.time_limit_ms;

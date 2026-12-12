@@ -32,39 +32,31 @@ def _gcc_version(gxx: pathlib.Path) -> str:
 def detect_mingw() -> pathlib.Path:
     """返回 MinGW-w64 根目录（内含 bin/g++.exe）。
 
-    探测顺序：环境变量 MINGW_HOME -> 常见安装目录 -> PATH 中的 g++。
+    只认两种来源：环境变量 MINGW_HOME，或 PATH 中的 g++。
     """
-    candidates: list[str] = []
     env = os.environ.get("MINGW_HOME")
     if env:
-        candidates.append(env)
-    candidates += [
-        r"D:\mingw64",
-        r"C:\mingw64",
-        r"C:\Program Files\MinGW64",
-        r"C:\Program Files\mingw64",
-        r"C:\Program Files (x86)\mingw64",
-        r"C:\msys64\mingw64",
-        r"C:\msys64\ucrt64",
-        r"C:\w64devkit",
-    ]
-    for c in candidates:
-        p = pathlib.Path(c)
+        p = pathlib.Path(env)
         if (p / "bin" / "g++.exe").is_file():
             return p.resolve()
+        raise RuntimeError(
+            "MINGW_HOME 已设置，但找不到 %s\\bin\\g++.exe" % env)
     g = shutil.which("g++")
     if g:
         # 例如 C:\...\MinGW64\bin\g++.exe -> C:\...\MinGW64
         return pathlib.Path(g).resolve().parent.parent
     raise RuntimeError(
-        "未找到 MinGW-w64（g++.exe）。请安装 winlibs UCRT 包（例如解压到 D:\\mingw64），"
-        "或设置环境变量 MINGW_HOME 指向其根目录（需包含 bin\\g++.exe）。"
+        "未找到 MinGW-w64（g++.exe）。请把 MinGW 的 bin 目录加入 PATH，"
+        "或设置环境变量 MINGW_HOME 指向 MinGW 根目录（需包含 bin\\g++.exe）。"
     )
 
 
 MINGW_HOME = detect_mingw()
 GXX = MINGW_HOME / "bin" / "g++.exe"
 GCC_VERSION_LINE = _gcc_version(GXX)
+
+# 本地版本（与 GitHub 仓库最新 tag 比较）
+VERSION = "0.3.0"
 
 # 目录表
 DIRS = {
@@ -82,6 +74,7 @@ DIRS = {
     "templates": ROOT / "web" / "templates",
     "static": ROOT / "web" / "static",
     "tools": ROOT / "tools",
+    "updates": ROOT / "updates",
 }
 
 USERS_FILE = ROOT / "users.json"
@@ -97,7 +90,7 @@ CHECKER_COMMENT_LIMIT = 4096
 
 
 def ensure_dirs() -> None:
-    for key in ("bin", "build", "temp", "problems", "contests", "submissions", "hacks", "data"):
+    for key in ("bin", "build", "temp", "problems", "contests", "submissions", "hacks", "data", "updates"):
         DIRS[key].mkdir(parents=True, exist_ok=True)
     for sub in ("checkers", "interactors", "validators", "solutions"):
         (DIRS["build"] / sub).mkdir(parents=True, exist_ok=True)

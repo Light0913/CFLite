@@ -40,16 +40,16 @@ run.bat       :: 启动（守护循环，退出码 42 时自动重启）
 
 `build.bat` 探测顺序：
 - **Python**：`python` → `python3` → `py -3` → `py`（均要求 ≥3.11）
-- **MinGW**：`MINGW_HOME` → `D:\mingw64` → `C:\mingw64` → `C:\Program Files\MinGW64` →
-  `C:\Program Files\mingw64` → `C:\Program Files (x86)\mingw64` → `C:\msys64\{mingw64,ucrt64}` → `C:\w64devkit` → PATH
+- **MinGW**：环境变量 `MINGW_HOME`（需含 `bin\g++.exe`）→ PATH 中的 `g++`；不再扫描固定安装目录
 
 ### 热更新（不停服更新）
 
 管理员进入 **`/admin/settings` → 「重载前端 / 数据 / 代码」→ 🔄 立即更新**：
 
 1. 重新扫描 `problems/`、`contests/`、`users.json`，清空模板缓存（数据 / 模板 / 静态立即生效）；
-2. 若检测到 `backend/*.py`、`main.py`、`web/` 下有**晚于进程启动**的修改，自动退出并由 `run.bat`
-   拉起新进程（约 0.5–1 秒），前端会轮询等待服务恢复后自动刷新；
+2. 若检测到 `backend/*.py`、`main.py`、`web/` 下有**晚于进程启动**的修改，自动重启（约 1–2 秒）：
+   由 `run.bat` 守护时由它拉起；直接 `python main.py` 启动时由内置 helper（`tools/restart_helper.py`）
+   等端口释放后自行拉起新进程（日志见 `temp/restart.log`）。前端会轮询等待服务恢复后自动刷新；
 3. 正在评测的提交会被中断，建议空闲时更新。
 
 对应 API：`POST /api/admin/reload`、`POST /api/admin/restart`（均需管理员）。
@@ -101,6 +101,8 @@ Ctime = D × 25 / 12
   - **设置**：注册开关、**热更新**、操作审计日志
   - 比赛页「提前结束比赛」；题目页「重测本题」
 - **操作全量审计**：创建用户、改类型、重置密码、删除用户、重测 / 取消 / 恢复、删提交、注册开关、提前结束、重载、重启均写入审计日志（重置密码记为 `***`）。
+- **检查更新（GitHub）**：设置页显示本地版本与仓库最新 tag（`Light0913/CFLite`），启动后每 6 小时自动检查一次，也可手动「检查更新」。
+- **登录会话持久化**：会话存于 SQLite，热更新 / 重启后**登录状态不丢失**（默认 30 天有效）。
 - **注册通道**：管理员手动开 / 关优先于 `close_at` 截止时间；管理页显示的是**实际生效状态**及原因。
 - **封禁用户**：登录被拒绝，已登录会话访问任何页面（登录 / 登出 / 静态资源除外）直接返回 403。
 
@@ -162,8 +164,8 @@ language: cpp17          # cpp11 | cpp14 | cpp17 | cpp20 | cpp23（工具程序�
 time: 1s
 memory: 256m
 compile_time: 10s
-checker_type: default    # default | testlib
-checker: checker.cpp     # checker_type=testlib 时（自定义 checker）
+checker_type: default    # default=自定义 main 返回码 | testlib=testlib.h
+checker: checker.cpp     # 可选；为空时按 token 严格比对
 validator: validator.cpp # Hack 输入校验器（可选）
 cases:
   pretests:              # 可省略（省略则赛时直接判 PRETESTS_PASSED）
@@ -173,7 +175,10 @@ cases:
 ```
 
 - **checker / validator 懒编译**：首次评测 / 首次 Hack 时才编译并缓存。
-- 自定义 checker 与 testlib 调用约定一致：`checker <input> <output> <answer>`，退出码 `0=AC / 1=WA / 2=PE`；希望内部错误显示为 System Error 可用 `3`。
+- **两种 checker 模式**（调用约定相同：`checker <input> <output> <answer>`，退出码 `0=AC / 1=WA / 2=PE`）：
+  - `default`：自定义 `main()` 直接 `return` 返回码（本平台原生模式）；
+  - `testlib`：使用真实 `testlib.h` 的 checker。把 `testlib.h` 放在题目 `testdata/` 或项目 `judge/` 目录即可（编译时已自动加入 include 路径）。
+- 未提供 `checker` 文件时，按 **token 严格比对**（忽略行末空格与换行差异）。
 - `contest.yaml` 关键字段：`start_at` / `end_at` / `registration` / `score`（`base_scores`、`wrong_penalty`、`decay.floor_ratio`）/ `rejudge.concurrency` / `hack` / `notifications`。
 - **测试数据格式必须与 checker 期望一致**，否则 checker 会报错（如 `bad input header`）。
 
@@ -183,7 +188,8 @@ cases:
 - **启动报缺依赖**：运行 `build.bat`；`vendor/` 已含纯 Python 依赖兜底。
 - **端口被占用**：`set CFLITE_PORT=8001` 后启动。停止服务：`run.bat` 窗口按 `Ctrl+C`，或按端口结束：
   `Get-NetTCPConnection -LocalPort 8000 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`。
-- **更新代码 / 数据**：管理员在 `/admin/settings` 点「🔄 立即更新」；前端 / 测试数据 / 配置无需重启。
+- **更新代码 / 数据**：管理员在 `/admin/settings` 点「🔄 立即更新」；前端 / 测试数据 / 配置无需重启。**登录会话不会丢失**。
+- **管理员手动结束后倒计时**：比赛状态变为 draining/rejudging/finalized 后，顶部倒计时立即显示「已结束」。
 - **注册通道关不掉 / 开不了**：管理页会显示实际状态与原因；手动开关优先于 `close_at`。
 - **重置密码**：`python tools/hash_password.py <明文>` 得到哈希后写入 `users.json`。
 - **重新下载 KaTeX**：`python tools/get_katex.py`。
