@@ -65,11 +65,13 @@
       {% if current_user and current_user.type == 'admin' %}
       <hr>
       <h3>管理</h3>
-      <p><a class="btn btn-secondary" href="/admin/problems/{{ prob.id }}/edit">✏️ 编辑题目</a></p>
-      <form method="post" action="/api/admin/problems/{{ prob.id }}/rejudge"
-            onsubmit="return confirm('确定重测该题所有提交？')">
-        <button class="btn btn-secondary" type="submit">重测本题</button>
-      </form>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <a class="btn btn-secondary" href="/admin/problems/{{ prob.id }}/edit">✏️ 编辑题目</a>
+        <form method="post" action="/api/admin/problems/{{ prob.id }}/rejudge"
+              onsubmit="return confirm('确定重测该题所有提交？')" style="margin:0;display:inline-flex">
+          <button class="btn btn-secondary" type="submit">重测本题</button>
+        </form>
+      </div>
       {% endif %}
     </div>
   </div>
