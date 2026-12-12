@@ -95,7 +95,9 @@ def main() -> None:
         return
 
     app = create_app()
-    print("CFLite 启动成功，访问 http://127.0.0.1:%d" % port)
+    supervised = bool(os.environ.get("CFLITE_SUPERVISED"))
+    print("CFLite 启动成功，访问 http://127.0.0.1:%d（%s）" % (
+        port, "run.bat 守护模式" if supervised else "自恢复模式"))
 
     from backend import sse
 

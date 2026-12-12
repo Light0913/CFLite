@@ -80,7 +80,7 @@ if not exist users.json (
     echo :loop
     echo !PY! main.py
     echo if errorlevel 42 if not errorlevel 43 goto loop
-    echo pause
+    echo if errorlevel 1 pause
 )
 echo        Wrote run.bat
 

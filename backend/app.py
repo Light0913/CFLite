@@ -1065,10 +1065,9 @@ def _register_admin_routes(app: FastAPI) -> None:
         return RedirectResponse("/admin/submissions", status_code=303)
 
     @app.post("/api/admin/submissions/{sid}/rejudge")
-    async def admin_rejudge(sid: int, run_pretests: str = Form("true"), u: dict = Depends(require_admin)):
+    async def admin_rejudge(sid: int, mode: str = Form("full"), u: dict = Depends(require_admin)):
         from .admin_actions import admin_rejudge_submission
-        run = run_pretests.lower() in ("1", "true", "yes")
-        return await admin_rejudge_submission(sid, run, u)
+        return await admin_rejudge_submission(sid, mode, u)
 
     @app.post("/api/admin/submissions/{sid}/cancel")
     async def admin_cancel(sid: int, u: dict = Depends(require_admin)):
@@ -1086,11 +1085,10 @@ def _register_admin_routes(app: FastAPI) -> None:
             problems=state.problem_repo.all()))
 
     @app.post("/api/admin/problems/{pid}/rejudge")
-    async def admin_rejudge_problem(pid: int, run_pretests: str = Form("false"),
+    async def admin_rejudge_problem(pid: int, mode: str = Form("full"),
                                     u: dict = Depends(require_admin)):
         from .admin_actions import admin_rejudge_problem
-        run = run_pretests.lower() in ("1", "true", "yes")
-        return await admin_rejudge_problem(pid, run, u)
+        return await admin_rejudge_problem(pid, mode, u)
 
     @app.get("/admin/settings", response_class=HTMLResponse)
     async def admin_settings(request: Request, u: dict = Depends(require_admin)):
