@@ -61,8 +61,32 @@
           其余（<code>*.in</code>、<code>*.out</code>、checker / validator 源码等）存到 <code>testdata/</code>。
         </p>
         <input type="file" name="files" multiple>
+
         {% if files %}
-        <p class="hint">已有文件：{{ files|join('、') }}</p>
+        <h3>已上传文件</h3>
+        <ul class="file-list">
+          {% for f in files %}
+          <li>
+            <code>{{ f }}</code>
+            <button type="button" class="btn btn-sm btn-danger del-file" data-name="{{ f }}">删除</button>
+          </li>
+          {% endfor %}
+        </ul>
+        <script>
+        document.querySelectorAll("button.del-file").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var name = b.getAttribute("data-name");
+            if (!confirm("确定删除 " + name + " ？")) return;
+            fetch("/api/admin/problems/{{ pid }}/file/delete", {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({name: name})
+            }).then(function (r) { return r.json(); }).then(function () {
+              location.reload();
+            }).catch(function () { alert("删除失败"); });
+          });
+        });
+        </script>
         {% endif %}
 
         <p><button class="btn" type="submit">保存</button>

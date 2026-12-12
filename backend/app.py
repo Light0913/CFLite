@@ -210,16 +210,19 @@ def _parse_cases(text: str) -> list[dict]:
 
 
 def _problem_files(pid: str) -> list[str]:
+    """题目目录下已有文件（相对路径，如 statement.md、testdata/1.in）。"""
     if pid == "new":
         return []
     pdir = config.DIRS["problems"] / pid
     if not pdir.is_dir():
         return []
-    names: list[str] = []
+    out: list[str] = []
     for d in (pdir, pdir / "testdata"):
         if d.is_dir():
-            names += [f.name for f in d.iterdir() if f.is_file()]
-    return sorted(set(names))
+            for f in d.iterdir():
+                if f.is_file():
+                    out.append(str(f.relative_to(pdir)).replace("\\", "/"))
+    return sorted(out)
 
 
 # ---------------- 认证 ----------------
@@ -1349,6 +1352,27 @@ def _register_admin_routes(app: FastAPI) -> None:
         state.problem_repo.scan()
         state.db.write_audit_log(u["id"], "save_problem", "problem:%s" % new_id, pid, new_id)
         return RedirectResponse("/admin/problems", status_code=303)
+
+    @app.post("/api/admin/problems/{pid}/file/delete")
+    async def admin_delete_problem_file(pid: str, payload: dict,
+                                        u: dict = Depends(require_admin)):
+        name = (payload or {}).get("name") or ""
+        if not name:
+            raise HTTPException(400, "缺少文件名")
+        pdir = (config.DIRS["problems"] / pid).resolve()
+        target = (pdir / name).resolve()
+        try:
+            target.relative_to(pdir)
+        except ValueError:
+            raise HTTPException(400, "非法路径")
+        if target.name == "config.yaml":
+            raise HTTPException(400, "不能删除 config.yaml")
+        if not target.is_file():
+            raise HTTPException(404, "文件不存在")
+        target.unlink()
+        state.problem_repo.scan()
+        state.db.write_audit_log(u["id"], "delete_problem_file", "problem:%s" % pid, name, None)
+        return {"ok": True}
 
     @app.post("/api/admin/markdown/preview")
     async def admin_md_preview(payload: dict, u: dict = Depends(require_admin)):
